@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "kind": "motion",
+  "id": "walk_idle_wave",
+  "name": "Đứng thở / vẫy tay / chạy (Bông A6)",
+  "library_path": "examples/bong/a6/motions.json",
+  "action_name": "wave",
+  "duration_s": 2.0,
+  "repeat": false,
+  "ik_enabled": false,
+  "tags": ["starter", "idle", "wave", "run", "skeleton"],
+  "extra": {
+    "available_actions": ["idle", "wave", "nod", "run", "jump", "ready", "stop"]
+  },
+  "updated_at": "2026-12-28T00:00:00.000Z"
+}

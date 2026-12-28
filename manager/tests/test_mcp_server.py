@@ -257,6 +257,17 @@ class TestMcpServerAndSql2Bridge(unittest.TestCase):
         self.assertTrue(cam["ok"], cam)
         self.assertEqual(len(cam["camera_moves"]), 1)
 
+        lib_res = json.loads(mcp_server.nzm_animation("library_search", str(pdir), kind="character", query="bong"))
+        self.assertTrue(lib_res["ok"], lib_res)
+        self.assertGreaterEqual(lib_res["count"], 1)
+
+        dc = json.loads(mcp_server.nzm_animation("direct_camera", str(pdir)))
+        self.assertTrue(dc["ok"], dc)
+        self.assertEqual(dc["updated_scenes"], ["scene_0"])
+
+        cont = json.loads(mcp_server.nzm_animation("check_continuity", str(pdir)))
+        self.assertTrue(cont["ok"], cont)
+
         prev = json.loads(mcp_server.nzm_preview("plan_cmd", str(pdir), timeline_path="timeline/part_scene_0.json", at_sec=0.5))
         self.assertTrue(prev["ok"], prev)
         self.assertIn("preview", prev["args"])

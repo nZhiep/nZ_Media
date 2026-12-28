@@ -766,3 +766,74 @@ fn skeleton_contacts_pin_mirrored_scaled_feet_and_release_on_seek() {
         assert!(load(&scene.to_string(), &d.0, &reg()).is_err());
     }
 }
+
+#[test]
+fn skeleton_two_bone_ik_terrain_and_dual_foot_lock_render_deterministically() {
+    let d = TempDir::new("ik_dual_foot");
+    d.png("bg.png", BG_DARK);
+    let lib = json!({
+        "version": 1,
+        "actions": {
+            "reach_and_stand": {
+                "duration": 1.0,
+                "repeat": false,
+                "tracks": {
+                    "arm": [[0.0, 0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]],
+                    "forearm": [[0.0, 0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]]
+                },
+                "ik_targets": [
+                    {
+                        "chain": "arm_ik",
+                        "keys": [[0.0, 62.0, 52.0], [1.0, 68.0, 44.0]],
+                        "weight": 1.0,
+                        "foot": true
+                    }
+                ],
+                "contacts": [
+                    {"bone": "arm", "point": [0, 0], "start": 0.0, "end": 0.7, "release": 0.1},
+                    {"bone": "forearm", "point": [0, 0], "start": 0.2, "end": 0.9, "release": 0.0}
+                ]
+            }
+        }
+    });
+    let rig = write_arm_rig(&d, "ik_rig", [-120, 120], [-120, 120], true, &lib);
+    let p = d.0.join(&rig);
+    let mut r: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+    r["skeleton"]["ik_chains"] = json!([{
+        "id": "arm_ik",
+        "upper": "arm",
+        "lower": "forearm",
+        "tip": [18.0, 0.0],
+        "bend": 1
+    }]);
+    r["skeleton"]["terrain"] = json!({
+        "points": [[0.0, 55.0], [120.0, 35.0]],
+        "clamp_feet": true,
+        "snap_feet": false
+    });
+    write_json(p, &r);
+
+    let scene = json!({
+        "video": {"width": 160, "height": 120, "fps": 10},
+        "scenes": [{"image": "bg.png", "duration": 1.0}],
+        "animation": {
+            "version": 1,
+            "actors": [{
+                "id": "a",
+                "rig": rig,
+                "start": 0.0,
+                "end": 1.0,
+                "path": [[0.0, 60.0, 60.0], [1.0, 80.0, 60.0]],
+                "actions": [{"name": "reach_and_stand", "start": 0.0, "end": 1.0}]
+            }]
+        }
+    });
+    let (tl, _) = load(&scene.to_string(), &d.0, &reg()).unwrap();
+    // Kiểm tra seek lùi/tới cho kết quả khung hình xác định 100%
+    let frames = render_cpu_and_gpu(&tl, &d.0, &[0, 4, 8, 4, 0], 1, 42., "ik_dual");
+    assert_eq!(frames[0].data(), frames[4].data());
+    assert_eq!(frames[1].data(), frames[3].data());
+    // Khung hình phải vẽ rõ xương tay (có pixel đỏ/xanh lá khác màu nền)
+    let has_colored = frames[1].data().chunks_exact(4).any(|px| px[0] > 150 || px[1] > 150);
+    assert!(has_colored, "rig 2-bone IK phải render pixel xương khác nền");
+}

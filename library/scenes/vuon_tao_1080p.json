@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "kind": "scene",
+  "id": "vuon_tao_1080p",
+  "name": "Vườn táo ban ngày (1080p)",
+  "background": "examples/bong/a6/park.png",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "camera_preset": "medium",
+  "lighting": "daylight",
+  "location": "vuon_tao",
+  "actor_slots": [
+    {
+      "id": "bong_tho",
+      "x": 0.38,
+      "y": 0.55,
+      "facing": "right",
+      "scale": 1.0,
+      "expression": "neutral",
+      "rig": "examples/bong/a6/bong.json"
+    }
+  ],
+  "tags": ["starter", "outdoor", "daylight", "1080p"],
+  "updated_at": "2026-12-28T00:00:00.000Z"
+}

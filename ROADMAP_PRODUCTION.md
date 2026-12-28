@@ -15,7 +15,7 @@ Kho theo dõi công việc đồng bộ: `kho_nZ_SQL/du-lieu/muc_tieu/chang-5..7
 | **NZM 0.3** | **P1** | `*.nzmproject` dùng chung & Production Queue bền vững | `Q0–Q3` | 🟢 Hoàn tất (`Q0–Q3` xong) | `R1` | Sửa 1 câu chỉ dựng lại phần liên quan; mất điện/tắt ngang khôi phục đúng bước |
 | **NZM 0.4** | **P1** | Nâng cấp AI tiếng Việt (ASR, TTS, VisionAI) | `V0–V3` | 🟡 Đang làm (`V1–V3` xong, `V0` SDK/CLI xong chờ đo 5 clip thật) | `Q0` | Báo cáo WER 5 clip chuẩn, thư viện giọng nhân vật & QA phụ đề tự động |
 | **NZM 0.5** | **P2** | NZM MCP Server (12 tool) & kết nối `nZ SQL 2` | `C0–C3` | 🟢 Hoàn tất (`C0–C3` xong) | `Q2`, `V2` | AI điều phối trọn 1 tập mẫu từ `nZ SQL 2` → MP4 qua MCP |
-| **NZM 0.6** | **P2** | Animation Engine nâng cao (IK, Camera, Continuity) | `E0–E3` | ⚪ Chưa bắt đầu | `Q1`, `A0–A9` | Dùng lại thư viện nhân vật/động tác, 2-bone IK sạch, Incremental Render tự động |
+| **NZM 0.6** | **P2** | Animation Engine nâng cao (IK, Camera, Continuity) | `E0–E3` | 🟡 Đang làm (`E0–E2` & Incremental Render `E3` xong, chờ người duyệt chấm mù A5) | `Q1`, `A0–A9` | Dùng lại thư viện nhân vật/động tác, 2-bone IK sạch, Incremental Render tự động |
 | **NZM 0.7** | **P3** | Studio dựng phim trực quan | `S0–S2` | ⚪ Chưa bắt đầu | `Q1`, `E3` | Chỉnh phụ đề/giọng/cảnh trên timeline nối thẳng `*.nzmproject` |
 | **NZM 1.0** | **GA** | Dây chuyền sản xuất nội dung tự động hoàn chỉnh | `GA` | ⚪ Chưa bắt đầu | `0.2–0.7` | Chạy hàng loạt qua đêm ổn định từ kịch bản → QA → MP4 |
 
@@ -149,14 +149,14 @@ Kho theo dõi công việc đồng bộ: `kho_nZ_SQL/du-lieu/muc_tieu/chang-5..7
 ### NZM 0.6 · NZM Animation Engine nâng cao (P2)
 
 #### `E0` · Thư viện cấp hệ thống & dự án
-- [ ] Chuẩn hóa manifest và bộ tìm kiếm cho **Character Library**, **Motion Library** và **Scene Template**.
+- [x] Chuẩn hóa manifest và bộ tìm kiếm cho **Character Library**, **Motion Library** và **Scene Template** (`shared_code/nz_media_sdk/animation_studio.py` + `library/{characters,motions,scenes}/`).
 #### `E1` · Inverse Kinematics (2-bone IK) & địa hình
-- [ ] Mở rộng `crates/nz_animation/src/skeleton.rs` hỗ trợ giải 2-bone IK tay/chân và khóa 2 chân trụ cơ bản.
+- [x] Mở rộng `crates/nz_animation/src/skeleton.rs` hỗ trợ giải 2-bone IK tay/chân, thích ứng địa hình (`Terrain`: `clamp_feet`/`snap_feet`) và khóa đồng thời 2 chân trụ (`locks: Vec<Lock>`, hòa trộn mượt trong `actors.rs`).
 #### `E2` · Camera Director & Continuity Check
-- [ ] Tự sinh chuyển động camera theo lượt thoại/cảm xúc và kiểm tra nhất quán hướng nhìn, vị trí, ánh sáng, biểu cảm giữa các cảnh.
+- [x] Tự sinh chuyển động camera hợp lệ `spec.rs` theo lượt thoại/cảm xúc (`direct_scene_camera`, `build_full_timeline`, đã qua `nzm.exe check`) và kiểm tra nhất quán 5 luật giữa các cảnh (`check_continuity`).
 #### `E3` · Incremental Render tự động & chấm mù A5
-- [ ] Nối `dirty graph` của `*.nzmproject` vào `parts` (A8), đo thời gian dựng lại khi chỉ sửa 1 cảnh.
-- [ ] Hoàn tất phiếu chấm mù khẩu hình A5 (đang chờ từ `ROADMAP_ANIMATION.md`).
+- [x] Nối `dirty graph` của `*.nzmproject` vào `parts` (A8) qua `run_incremental_render_plan`, đo thời gian dựng lại khi chỉ sửa 1 cảnh.
+- [ ] Hoàn tất phiếu chấm mù khẩu hình A5 (đã có bộ sinh phiếu HTML & chấm điểm `generate_a5_blind_review_sheet` / `score_a5_blind_review`, chờ người duyệt chấm tay).
 
 ---
 

@@ -11,6 +11,7 @@ Module này kết hợp `NzmProject.dirty_report()` với đặc tả timeline c
 """
 from __future__ import annotations
 
+import copy
 import os
 import re
 import struct
@@ -24,6 +25,16 @@ _INVALID_NAME_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
 _IMAGE_EXTS = {".png", ".jpg", ".jpeg"}
 _VIDEO_EXTS = {".mp4", ".m4v", ".mov"}
 _VALID_STD_FPS = (23.976, 29.97, 59.94)
+_VALID_TRANSITIONS = (
+    "fade",
+    "slide_left",
+    "slide_right",
+    "slide_up",
+    "slide_down",
+    "zoom_in",
+    "zoom_out",
+    "glitch",
+)
 
 
 def _safe_filename(raw: str) -> str:
@@ -326,6 +337,18 @@ def _build_part_timeline_impl(
             "fit": "cover",
         }
 
+    directives = (project.metadata.get("scene_directives") or {}).get(sc_id)
+    if isinstance(directives, dict):
+        raw_effects = directives.get("effects")
+        if isinstance(raw_effects, list) and raw_effects:
+            valid_effects = [
+                copy.deepcopy(eff)
+                for eff in raw_effects
+                if isinstance(eff, dict) and str(eff.get("op") or "").strip()
+            ]
+            if valid_effects:
+                scene_entry["effects"] = valid_effects
+
     bg_color = str(pt_dict.get("background") or "#000000").strip()
     if bg_color != "blur" and not re.fullmatch(r"#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?", bg_color):
         bg_color = "#000000"
@@ -364,6 +387,154 @@ def build_part_timeline(
 ) -> dict[str, Any]:
     """Sinh dict timeline JSON chuẩn `nzm` cho một cảnh đơn lẻ."""
     timeline, _, _ = _build_part_timeline_impl(project, scene_id, out_mp4=out_mp4)
+    return timeline
+
+
+def build_full_timeline(
+    project: NzmProject,
+    *,
+    out_mp4: str | Path | None = None,
+) -> dict[str, Any]:
+    """Sinh dict timeline JSON đa cảnh kết hợp toàn bộ `project.scenes` theo thứ tự.
+
+    - Gắn `effects` từ `project.metadata["scene_directives"][scene_id]` nếu hợp lệ.
+    - CHỈ gắn `transition_in` cho `scenes[i]` với `i >= 1` khi:
+      `0.05 <= duration <= 30.0`, `duration < min(prev_dur, cur_dur)` và hai chuyển cảnh
+      liền kề trên cùng cảnh trước không chồng nhau (`t_in_prev + t_cur <= prev_dur`).
+    """
+    timeline_dir = project.project_dir / "timeline"
+    width = _normalize_even_dim(project.settings.get("width", 1920), 1920)
+    height = _normalize_even_dim(project.settings.get("height", 1080), 1080)
+    fps = _normalize_fps(project.settings.get("fps", 30), 30)
+
+    if out_mp4 is not None:
+        out_path = Path(out_mp4)
+        out_str = (
+            _relative_posix(timeline_dir, out_path)
+            if out_path.is_absolute()
+            else out_path.as_posix()
+        )
+        if not out_str.lower().endswith(".mp4"):
+            out_str += ".mp4"
+    else:
+        existing_final = str(project.artifacts.get("final_mp4") or "").strip()
+        if existing_final and existing_final.lower().endswith(".mp4"):
+            ef = Path(existing_final)
+            resolved_ef = ef if ef.is_absolute() else (project.project_dir / ef)
+            out_str = _relative_posix(timeline_dir, resolved_ef)
+        else:
+            out_str = "../renders/final.mp4"
+
+    directives_map = project.metadata.get("scene_directives") or {}
+    scenes_out: list[dict[str, Any]] = []
+    durations: list[float] = []
+    candidate_transitions: list[Any] = []
+    bg_color = "#000000"
+
+    for idx, scene in enumerate(project.scenes):
+        sc_id = str(scene["id"])
+        safe_id = _safe_filename(sc_id)
+        segs = _scene_segments(project, scene)
+        _, duration = _compute_scene_window(scene, segs)
+
+        pt = scene.get("part_timeline")
+        pt_dict = pt if isinstance(pt, dict) else {}
+        if idx == 0:
+            raw_bg = str(pt_dict.get("background") or "#000000").strip()
+            if raw_bg == "blur" or re.fullmatch(r"#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?", raw_bg):
+                bg_color = raw_bg
+
+        fit_mode = str(pt_dict.get("fit") or "contain").strip().lower()
+        if fit_mode not in ("cover", "contain"):
+            fit_mode = "contain"
+
+        media_ref = _resolve_existing_media(project, scene, timeline_dir)
+        if media_ref is not None:
+            media_kind, media_path = media_ref
+            scene_entry: dict[str, Any] = {
+                media_kind: media_path,
+                "duration": duration,
+                "fit": fit_mode,
+            }
+            if media_kind == "video":
+                try:
+                    from_sec = max(0.0, float(pt_dict.get("from", 0.0) or 0.0))
+                except (TypeError, ValueError):
+                    from_sec = 0.0
+                if from_sec > 0.0:
+                    scene_entry["from"] = from_sec
+        else:
+            scene_entry = {
+                "image": f"../cache/bg_{safe_id}.png",
+                "duration": duration,
+                "fit": "cover",
+            }
+
+        directive = directives_map.get(sc_id) if isinstance(directives_map, dict) else None
+        if isinstance(directive, dict):
+            raw_effects = directive.get("effects")
+            if isinstance(raw_effects, list) and raw_effects:
+                valid_effects = [
+                    copy.deepcopy(eff)
+                    for eff in raw_effects
+                    if isinstance(eff, dict) and str(eff.get("op") or "").strip()
+                ]
+                if valid_effects:
+                    scene_entry["effects"] = valid_effects
+            candidate_transitions.append(directive.get("transition_in"))
+        else:
+            candidate_transitions.append(None)
+
+        scenes_out.append(scene_entry)
+        durations.append(duration)
+
+    # Gắn transition_in CHỈ cho scenes[i >= 1], kiểm đủ ràng buộc spec.rs
+    attached_dur = [0.0] * len(scenes_out)
+    for i in range(1, len(scenes_out)):
+        cand = candidate_transitions[i]
+        if not isinstance(cand, dict):
+            continue
+        t_type = str(cand.get("type") or "").strip()
+        if t_type not in _VALID_TRANSITIONS:
+            continue
+        try:
+            t_dur = round(float(cand.get("duration", 0.0)), 3)
+        except (TypeError, ValueError):
+            continue
+        prev_dur = durations[i - 1]
+        cur_dur = durations[i]
+        if t_dur < 0.05 or t_dur > 30.0:
+            continue
+        if t_dur >= min(prev_dur, cur_dur):
+            continue
+        if attached_dur[i - 1] + t_dur > prev_dur + 1e-9:
+            continue
+        scenes_out[i]["transition_in"] = {"type": t_type, "duration": t_dur}
+        attached_dur[i] = t_dur
+
+    timeline: dict[str, Any] = {
+        "name": project.name or "Timeline",
+        "output": out_str,
+        "video": {
+            "width": width,
+            "height": height,
+            "fps": fps,
+            "background": bg_color,
+        },
+        "scenes": scenes_out,
+    }
+
+    final_srt = project.project_dir / "subtitles" / "final.srt"
+    if final_srt.is_file():
+        timeline["captions"] = {
+            "srt": "../subtitles/final.srt",
+            "font": "Arial",
+            "size_px": 52,
+            "y": 0.90,
+            "backdrop": True,
+            "karaoke": False,
+        }
+
     return timeline
 
 

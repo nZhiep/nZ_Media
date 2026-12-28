@@ -736,10 +736,20 @@ def tool_nzm_animation(
     action: str,
     project_dir: str,
     scene_ids_json: str = "",
+    kind: str = "character",
+    query: str = "",
+    backend: str = "auto",
 ) -> dict[str, Any]:
     _check_ai_control("nzm_animation")
     act = str(action or "").strip().lower()
     pdir = _guard_path(project_dir)
+
+    if act == "library_search":
+        from nz_media_sdk import animation_studio
+        lib = animation_studio.AnimationLibrary(project_dir=pdir if pdir.is_dir() else None)
+        items = lib.search(kind=kind.strip() or "character", query=query)
+        return {"ok": True, "action": act, "kind": kind.strip() or "character", "count": len(items), "items": items}
+
     proj = NzmProject.open(pdir)
 
     if act == "plan_incremental":
@@ -755,6 +765,24 @@ def tool_nzm_animation(
     if act == "suggest_camera":
         moves = _vietnamese_ai().suggest_camera_moves(proj.scenes, proj.segments)
         return {"ok": True, "action": act, "camera_moves": moves}
+
+    if act == "direct_camera":
+        from nz_media_sdk import animation_studio
+        raw_ids = _parse_json_arg(scene_ids_json, None)
+        scene_ids = [str(x) for x in raw_ids] if isinstance(raw_ids, list) else None
+        res = animation_studio.apply_camera_direction_to_project(proj, scene_ids=scene_ids)
+        return {"action": act, **res}
+
+    if act == "check_continuity":
+        from nz_media_sdk import animation_studio
+        res = animation_studio.check_continuity(proj)
+        return {"action": act, **res}
+
+    if act == "incremental_render":
+        from nz_media_sdk import animation_studio
+        be = _validate_backend(backend)
+        res = animation_studio.run_incremental_render_plan(proj, backend=be)
+        return {"action": act, **res}
 
     raise ValueError(f"action không hợp lệ cho nzm_animation: {action!r}")
 
@@ -1143,10 +1171,16 @@ def nzm_animation(
     action: str,
     project_dir: str,
     scene_ids_json: str = "",
+    kind: str = "character",
+    query: str = "",
+    backend: str = "auto",
 ) -> str:
-    """Lập kế hoạch tái dựng A8 gia tăng, ghi part timeline & gợi ý camera (plan_incremental|write_part_timelines|suggest_camera)."""
+    """Hoạt hình A8 & Studio (plan_incremental|write_part_timelines|suggest_camera|library_search|direct_camera|check_continuity|incremental_render)."""
     try:
-        return _json_ok(tool_nzm_animation(action, project_dir, scene_ids_json=scene_ids_json))
+        return _json_ok(tool_nzm_animation(
+            action, project_dir, scene_ids_json=scene_ids_json,
+            kind=kind, query=query, backend=backend,
+        ))
     except Exception as exc:
         return _json_err(exc)
 

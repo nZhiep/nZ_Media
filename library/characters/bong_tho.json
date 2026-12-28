@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "kind": "character",
+  "id": "bong_tho",
+  "name": "Bông Thỏ",
+  "rig_path": "examples/bong/a6/bong.json",
+  "voice_id": "mai_anh",
+  "tone": "goc",
+  "default_emotion": "neutral",
+  "scale": 1.0,
+  "tags": ["starter", "rabbit", "skeleton", "vietnamese"],
+  "updated_at": "2026-12-28T00:00:00.000Z"
+}

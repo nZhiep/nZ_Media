@@ -489,16 +489,39 @@ impl Player {
         if let Some(s) = &r.skeleton {
             let p = s.pose(name, t - start);
             joints = p.joints;
-            if let Some(pin) = p.lock {
-                // Recompute the planted point on the path at touchdown on every seek.
-                let (tx, ty, _, flipped) = track.path.at(t - pin.age);
-                left = facing(t - pin.age, tx, flipped);
-                dir = if left { -1. } else { 1. };
-                x += pin.weight * (tx - x + dir * (pin.then[0] - pin.now[0]) * a.scale);
-                y += pin.weight * (ty - y + (pin.then[1] - pin.now[1]) * a.scale);
+            if !p.locks.is_empty() {
+                // Giữ nguyên công thức cũ khi chỉ có 1 điểm trụ; nội suy có trọng số khi 2 chân cùng trụ.
+                let mut total_w = 0.0;
+                let mut max_w = 0.0_f64;
+                let mut sum_dx = 0.0;
+                let mut sum_dy = 0.0;
+                let mut last_dir = dir;
+                let mut last_pin = p.locks[0];
+                for pin in &p.locks {
+                    let (tx, ty, _, flipped) = track.path.at(t - pin.age);
+                    let pin_left = facing(t - pin.age, tx, flipped);
+                    let pin_dir = if pin_left { -1. } else { 1. };
+                    let dx = tx - x + pin_dir * (pin.then[0] - pin.now[0]) * a.scale;
+                    let dy = ty - y + (pin.then[1] - pin.now[1]) * a.scale;
+                    sum_dx += pin.weight * dx;
+                    sum_dy += pin.weight * dy;
+                    total_w += pin.weight;
+                    if pin.weight >= max_w {
+                        max_w = pin.weight;
+                        left = pin_left;
+                        last_dir = pin_dir;
+                        last_pin = *pin;
+                    }
+                }
+                dir = last_dir;
+                if total_w > 1e-9 {
+                    let blend = if p.locks.len() == 1 { total_w } else { max_w.clamp(0.0, 1.0) };
+                    x += blend * (sum_dx / total_w);
+                    y += blend * (sum_dy / total_w);
+                }
                 contact = Some([
-                    x + dir * (pin.now[0] - ax) * a.scale,
-                    y + (pin.now[1] - ay) * a.scale,
+                    x + dir * (last_pin.now[0] - ax) * a.scale,
+                    y + (last_pin.now[1] - ay) * a.scale,
                 ]);
             }
             if let Some(i) = s.plan.face {
