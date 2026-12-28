@@ -11,8 +11,8 @@ Kho theo dõi công việc đồng bộ: `kho_nZ_SQL/du-lieu/muc_tieu/chang-5..7
 
 | Phiên bản | Ưu tiên | Trọng tâm | Mã mốc | Trạng thái | Phụ thuộc | Cổng hoàn thành (Exit Gate) |
 |---|---|---|---|---|---|---|
-| **NZM 0.2** | **P0** | Quản lý tài nguyên, kiểm thử tải dài & đóng gói | `R0–R3` | ⚪ Chưa bắt đầu | Nền `6b6fd2c` | Đạt đủ 6 kịch bản `stress_suite.py` + cài sạch trên Windows trắng |
-| **NZM 0.3** | **P1** | `*.nzmproject` dùng chung & Production Queue bền vững | `Q0–Q3` | ⚪ Chưa bắt đầu | `R1` | Sửa 1 câu chỉ dựng lại phần liên quan; mất điện/tắt ngang khôi phục đúng bước |
+| **NZM 0.2** | **P0** | Quản lý tài nguyên, kiểm thử tải dài & đóng gói | `R0–R3` | 🟡 Đang làm (`R0`/`R1` xong, `R2` harness xong) | Nền `6b6fd2c` | Đạt đủ 6 kịch bản `stress_suite.py` + cài sạch trên Windows trắng |
+| **NZM 0.3** | **P1** | `*.nzmproject` dùng chung & Production Queue bền vững | `Q0–Q3` | 🟡 Đang làm (`Q0` xong, `Q1` SDK/adapter xong) | `R1` | Sửa 1 câu chỉ dựng lại phần liên quan; mất điện/tắt ngang khôi phục đúng bước |
 | **NZM 0.4** | **P1** | Nâng cấp AI tiếng Việt (ASR, TTS, VisionAI) | `V0–V3` | ⚪ Chưa bắt đầu | `Q0` | Báo cáo WER 5 clip chuẩn, thư viện giọng nhân vật & QA phụ đề tự động |
 | **NZM 0.5** | **P2** | NZM MCP Server (12 tool) & kết nối `nZ SQL 2` | `C0–C3` | ⚪ Chưa bắt đầu | `Q2`, `V2` | AI điều phối trọn 1 tập mẫu từ `nZ SQL 2` → MP4 qua MCP |
 | **NZM 0.6** | **P2** | Animation Engine nâng cao (IK, Camera, Continuity) | `E0–E3` | ⚪ Chưa bắt đầu | `Q1`, `A0–A9` | Dùng lại thư viện nhân vật/động tác, 2-bone IK sạch, Incremental Render tự động |
@@ -37,18 +37,18 @@ Kho theo dõi công việc đồng bộ: `kho_nZ_SQL/du-lieu/muc_tieu/chang-5..7
 #### `R0` · Resource Telemetry & Ngân sách tài nguyên
 - **Phạm vi:** `shared_code/nz_media_sdk/resources.py`, `manager/media_manager/resources.py`, `manager/media_manager/server.py`, `manager/media_manager/runtime.py` (Doctor).
 - **Công việc:**
-  - [ ] Thu thập RAM, CPU, ổ đĩa (Win32/`shutil`) và GPU/VRAM (DXGI `nzm gpu-info` + Windows PDH / dedicated VRAM usage, 0% CUDA).
-  - [ ] Định nghĩa cấu hình ngân sách mặc định cho RTX 5060 (~7,9 GB VRAM) và co giãn 4–16 GB.
-  - [ ] Thêm endpoint `GET /api/resources` và tóm tắt tài nguyên trong Doctor + header UI `manager/`.
+  - [x] Thu thập RAM, CPU, ổ đĩa (Win32/`shutil`) và GPU/VRAM (DXGI `nzm gpu-info` + Windows PDH / dedicated VRAM usage, 0% CUDA).
+  - [x] Định nghĩa cấu hình ngân sách mặc định cho RTX 5060 (~7,9 GB VRAM) và co giãn 4–16 GB.
+  - [x] Thêm endpoint `GET /api/resources` và tóm tắt tài nguyên trong Doctor + header UI `manager/`.
 - **Đạt khi:** trả JSON chính xác trên Windows, unit test mô phỏng ngưỡng vàng/đỏ pass, overhead < 1% CPU.
 
 #### `R1` · Resource Governor, Idle Model Eviction & Watchdog
 - **Phạm vi:** `manager/media_manager/resources.py`, `manager/media_manager/jobs.py`, `shared_code/nZ_VisionAI/nzvision/server.py`, `tools/{separate_dml,classify_dml,tts_dml}.py`.
 - **Công việc:**
-  - [ ] Cài đặt cấp phát slot (`gpu_heavy=1`, `gpu_light<=2`, `cpu_worker`) chống tranh chấp giữa VisionAI, MDX-Net, TTS và render 4K.
-  - [ ] Tự giải phóng model rảnh (`idle_unload_s`) cho `nZ_VisionAI` và các worker ONNX (tương tự cơ chế hiện có của `tts_dml.py --serve-stdio`).
-  - [ ] Hỗ trợ tự lùi CPU có kiểm soát khi vượt ngưỡng đỏ **chỉ với `backend=auto`** (giữ lỗi rõ khi ép `--backend gpu`).
-  - [ ] Watchdog phát hiện tiến trình treo (không heartbeat) và dọn sạch cây tiến trình con.
+  - [x] Cài đặt cấp phát slot (`gpu_heavy=1`, `gpu_light<=2`, `cpu_worker`) chống tranh chấp giữa VisionAI, MDX-Net, TTS và render 4K.
+  - [x] Tự giải phóng model rảnh (`idle_unload_s`) cho `nZ_VisionAI` và các worker ONNX (tương tự cơ chế hiện có của `tts_dml.py --serve-stdio`).
+  - [x] Hỗ trợ tự lùi CPU có kiểm soát khi vượt ngưỡng đỏ **chỉ với `backend=auto`** (giữ lỗi rõ khi ép `--backend gpu`).
+  - [x] Watchdog phát hiện tiến trình treo (không heartbeat) và dọn sạch cây tiến trình con.
 - **Đạt khi:** test đồng thời 3 tác vụ nặng xếp hàng đúng slot, model rảnh tự xả VRAM, tiến trình treo giả lập bị thu hồi sạch không để lại zombie PID.
 
 #### `R2` · Bộ kiểm thử tải dài (`tools/stress_suite.py`) & tối ưu RAM audio dài
@@ -74,9 +74,9 @@ Kho theo dõi công việc đồng bộ: `kho_nZ_SQL/du-lieu/muc_tieu/chang-5..7
 #### `Q0` · Đặc tả & SDK `*.nzmproject`
 - **Phạm vi:** `shared_code/nz_media_sdk/project.py`, `shared_code/nz_media_sdk/handoff.py`, `manager/tests/test_project_sdk.py`.
 - **Công việc:**
-  - [ ] Dựng khung thư mục chuẩn (`project.json`, `script/`, `characters/`, `scenes/`, `assets/`, `subtitles/`, `voices/`, `timeline/`, `renders/`, `cache/`, `history/`).
-  - [ ] Ghi file nguyên tử (`.tmp` → `os.replace`), lockfile nhẹ có PID, hỗ trợ đường dẫn tiếng Việt và khoảng trắng, tự nâng cấp schema (`schema_version: 1`).
-  - [ ] Mở rộng `handoff.py` thêm `--project <path.nzmproject>` tương thích ngược cờ cũ.
+  - [x] Dựng khung thư mục chuẩn (`project.json`, `script/`, `characters/`, `scenes/`, `assets/`, `subtitles/`, `voices/`, `timeline/`, `renders/`, `cache/`, `history/`).
+  - [x] Ghi file nguyên tử (`.tmp` → `os.replace`), lockfile nhẹ có PID, hỗ trợ đường dẫn tiếng Việt và khoảng trắng, tự nâng cấp schema (`schema_version: 1`).
+  - [x] Mở rộng `handoff.py` thêm `--project <path.nzmproject>` tương thích ngược cờ cũ.
 - **Đạt khi:** unit test đa luồng ghi/đọc, lock và đường dẫn có dấu pass 100%.
 
 #### `Q1` · Đồ thị phụ thuộc (`dirty graph`) & adapter 5 ứng dụng

@@ -150,6 +150,9 @@ def parse_handoff_from_argv(argv: list[str] | None = None) -> dict[str, Any]:
         elif tok == "--images" and i + 1 < len(args):
             result["image_dir"] = args[i + 1]
             i += 2
+        elif tok == "--project" and i + 1 < len(args):
+            result["project_path"] = args[i + 1]
+            i += 2
         else:
             i += 1
     return result

@@ -21,6 +21,7 @@ from . import (
     catalog,
     launcher,
     paths,
+    resources,
     runtime,
     state,
 )
@@ -222,6 +223,9 @@ class MediaHandler(BaseHTTPRequestHandler):
             if p == "/api/storage":
                 self._send_json(runtime.inspect_storage())
                 return
+            if p == "/api/resources":
+                self._send_json(resources.GOVERNOR.snapshot(force_gpu=qs.get("refresh") == ["1"]))
+                return
             if p == "/api/tts/voices":
                 self._send_json(ai_hub.list_tts_voices(force=qs.get("refresh") == ["1"]))
                 return
@@ -356,6 +360,10 @@ class MediaHandler(BaseHTTPRequestHandler):
             if p == "/api/system/cleanup":
                 job = JOBS.submit("Dọn bộ nhớ đệm tạm", "cleanup", runtime.job_cleanup_cache)
                 self._send_json({"ok": True, "job": job.to_dict()})
+                return
+            if p == "/api/resources/evict":
+                force = bool(body.get("force", False))
+                self._send_json(resources.GOVERNOR.evict_idle_models(force=force))
                 return
             if p == "/api/system/shortcut":
                 self._send_json(_create_desktop_shortcut())

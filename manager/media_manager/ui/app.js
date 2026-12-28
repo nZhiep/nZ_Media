@@ -273,12 +273,14 @@
       state.voices = await api("/api/tts/voices").catch(() => ({ voices: [], tones: {} }));
     }
     if (state.tab === "system") {
-      const [d, st] = await Promise.all([
+      const [d, st, res] = await Promise.all([
         api(force ? "/api/doctor?refresh=1" : "/api/doctor"),
         api("/api/storage"),
+        api(force ? "/api/resources?refresh=1" : "/api/resources").catch(() => null),
       ]);
       state.doctor = d;
       state.storage = st;
+      state.resources = res;
     }
     if (state.tab === "docs") {
       await loadDoc(state.docSlug);
@@ -651,6 +653,7 @@
     }).join("");
 
     $("content").innerHTML = `
+      ${resPanelHtml}
       <div class="panel">
         <div class="panel-head">
           <div>
@@ -999,6 +1002,33 @@
   function renderSystem() {
     const doc = state.doctor || { summary: { ok: 0, warn: 0, error: 0 }, checks: [] };
     const st = state.storage || { total_mb: 0, cache_mb: 0, segments: [] };
+    const rs = state.resources || null;
+    const rsMetrics = rs ? rs.metrics || {} : {};
+    const rsHealth = rs ? rs.health || { level: "ok" } : { level: "ok" };
+    const rsSlots = rs ? rs.slots || {} : {};
+    const rsLevelCls = rsHealth.level === "ok" ? "badge-ok" : (rsHealth.level === "warn" ? "badge-warn" : "badge-danger");
+    const vramLabel = rsMetrics.vram_used_mb != null && rsMetrics.vram_total_mb
+      ? `${Math.round(rsMetrics.vram_used_mb)} / ${Math.round(rsMetrics.vram_total_mb)} MB (${rsMetrics.vram_used_pct}%)`
+      : (rsMetrics.vram_total_mb ? `${Math.round(rsMetrics.vram_total_mb)} MB` : "CPU");
+    const resPanelHtml = rs ? `
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Tài nguyên hệ thống (Resource Manager) <span class="badge ${rsLevelCls}">${esc((rsHealth.level || "ok").toUpperCase())}</span></h2>
+            <p class="panel-sub">Slot GPU nặng: ${esc(rsSlots.gpu_heavy?.active ?? 0)}/${esc(rsSlots.gpu_heavy?.limit ?? 1)} · GPU nhẹ: ${esc(rsSlots.gpu_light?.active ?? 0)}/${esc(rsSlots.gpu_light?.limit ?? 2)} · CPU worker: ${esc(rsSlots.cpu_worker?.active ?? 0)}/${esc(rsSlots.cpu_worker?.limit ?? 1)}</p>
+          </div>
+          <div class="row-actions">
+            <button class="btn btn-sm" id="btn-evict-idle">🧹 Giải phóng model rảnh</button>
+          </div>
+        </div>
+        <div class="chips">
+          <span class="chip">RAM: ${esc(rsMetrics.ram_used_pct ?? 0)}% (${esc(rsMetrics.ram_used_mb ?? 0)} / ${esc(rsMetrics.ram_total_mb ?? 0)} MB)</span>
+          <span class="chip">VRAM: ${esc(vramLabel)}</span>
+          <span class="chip">CPU: ${esc(rsMetrics.cpu_pct != null ? rsMetrics.cpu_pct + "%" : "—")} (${esc(rsMetrics.cpu_cores ?? 1)} luồng)</span>
+          <span class="chip">Đĩa trống: ${esc(rsMetrics.disk_free_gb ?? 0)} GB</span>
+        </div>
+      </div>
+    ` : "";
     setHeader(
       "Hệ thống & Chẩn đoán",
       "Kiểm tra sức khỏe toàn bộ nZ Media, dung lượng đĩa và công cụ bảo trì.",
@@ -1033,6 +1063,7 @@
     }).join("");
 
     $("content").innerHTML = `
+      ${resPanelHtml}
       <div class="panel">
         <div class="panel-head">
           <div>
@@ -1062,6 +1093,15 @@
       </div>
     `;
 
+    if ($("btn-evict-idle")) {
+      $("btn-evict-idle").onclick = async () => {
+        try {
+          const r = await api("/api/resources/evict", "POST", { force: false });
+          toast(`Đã kiểm tra & giải phóng ${r.evicted || 0} model rảnh.`);
+          await refreshCurrentTab(true);
+        } catch (e) { toast(e.message, "error"); }
+      };
+    }
     $("btn-cleanup").onclick = async () => watchJob((await api("/api/system/cleanup", "POST")).job.id);
     $("btn-shortcut").onclick = async () => {
       try {

@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import ai_hub, catalog, paths, state
+from . import ai_hub, catalog, paths, resources, state
 from .jobs import JobContext, run_streaming_cmd
 
 
@@ -315,6 +315,20 @@ def run_doctor() -> dict[str, Any]:
             add(f"app_{app_id}", man["name"], "ok", f"Sẵn sàng ({sel['source']}, {tag})")
         else:
             add(f"app_{app_id}", man["name"], "warn", f"Thiếu gói: {', '.join(sel['missing'])}")
+
+    res_snap = resources.GOVERNOR.snapshot()
+    rm = res_snap["metrics"]
+    rh = res_snap["health"]
+    res_status = "ok" if rh["level"] == "ok" else ("warn" if rh["level"] == "warn" else "error")
+    vram_txt = (
+        f"{rm['vram_used_mb']:.0f}/{rm['vram_total_mb']:.0f} MB ({rm['vram_used_pct']:.0f}%)"
+        if rm.get("vram_used_mb") is not None and rm.get("vram_total_mb")
+        else (f"{rm['vram_total_mb']:.0f} MB" if rm.get("vram_total_mb") else "CPU")
+    )
+    res_detail = f"RAM {rm['ram_used_pct']:.0f}% · VRAM {vram_txt} · Đĩa trống {rm['disk_free_gb']:.1f} GB"
+    if rh["criticals"] or rh["warnings"]:
+        res_detail += " (" + "; ".join(rh["criticals"] + rh["warnings"]) + ")"
+    add("resources", "Tài nguyên hệ thống", res_status, res_detail)
 
     errs = sum(1 for c in checks if c["status"] == "error")
     warns = sum(1 for c in checks if c["status"] == "warn")

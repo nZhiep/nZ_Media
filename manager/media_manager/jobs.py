@@ -31,6 +31,31 @@ class JobCancelled(RuntimeError):
     """Tác vụ nền đã bị hủy theo yêu cầu người dùng."""
 
 
+class JobStalledError(TimeoutError):
+    """Tiến trình con bị treo (không có phản hồi stdout/stderr trong stall_timeout_s)."""
+
+
+def _kill_process_tree(proc: subprocess.Popen[Any]) -> None:
+    """Dọn sạch tiến trình con và toàn bộ cây tiến trình phụ thuộc."""
+    if proc.poll() is not None:
+        return
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                capture_output=True,
+                timeout=5.0,
+                creationflags=_NO_WINDOW,
+            )
+        except Exception:
+            pass
+    if proc.poll() is None:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
 @dataclass
 class Job:
     id: str
@@ -95,10 +120,7 @@ class JobContext:
             self._proc = proc
             already_cancelled = self.cancel_event.is_set()
         if already_cancelled and proc.poll() is None:
-            try:
-                proc.kill()
-            except Exception:
-                pass
+            _kill_process_tree(proc)
 
     def detach_process(self, proc: subprocess.Popen[Any]) -> None:
         with self._lock:
@@ -110,10 +132,7 @@ class JobContext:
             self.cancel_event.set()
             proc = self._proc
         if proc is not None and proc.poll() is None:
-            try:
-                proc.kill()
-            except Exception:
-                pass
+            _kill_process_tree(proc)
 
 
 class JobManager:
@@ -141,7 +160,14 @@ class JobManager:
             self._jobs.pop(old_id, None)
             self._contexts.pop(old_id, None)
 
-    def submit(self, title: str, kind: str, fn: Callable[[JobContext], Any]) -> Job:
+    def submit(
+        self,
+        title: str,
+        kind: str,
+        fn: Callable[[JobContext], Any],
+        *,
+        resource_class: str | None = None,
+    ) -> Job:
         job_id = uuid.uuid4().hex[:10]
         job = Job(id=job_id, title=title, kind=kind)
         ctx = JobContext(job, self._lock)
@@ -153,6 +179,8 @@ class JobManager:
 
         def runner() -> None:
             use_mut = kind in _MUTATION_KINDS
+            lease_id: str | None = None
+            gov = None
             if use_mut:
                 if ctx.is_cancelled():
                     with self._lock:
@@ -171,6 +199,25 @@ class JobManager:
                         job.finished_at = time.strftime("%H:%M:%S")
                     ctx.log(f"⊘ Đã hủy trước khi chạy: {title}")
                     return
+                if resource_class:
+                    from . import resources as _res
+                    gov = _res.GOVERNOR
+
+                    def _on_wait(rc: str) -> None:
+                        with self._lock:
+                            job.step = f"Đang chờ tài nguyên ({rc})..."
+                        ctx.log(f"⏳ Đang chờ slot tài nguyên: {rc}")
+
+                    try:
+                        ls = gov.acquire(
+                            resource_class,
+                            owner=f"{job_id}:{title}",
+                            cancel_event=ctx.cancel_event,
+                            on_wait=_on_wait,
+                        )
+                        lease_id = ls.id
+                    except _res.ResourceCancelled as exc:
+                        raise JobCancelled(str(exc)) from exc
                 with self._lock:
                     job.status = "running"
                     job.step = "Đang khởi chạy..."
@@ -202,6 +249,8 @@ class JobManager:
                     job.step = "Thất bại"
                     job.finished_at = time.strftime("%H:%M:%S")
             finally:
+                if gov is not None and lease_id is not None:
+                    gov.release(lease_id)
                 if use_mut:
                     self._mutation_lock.release()
                 with self._lock:
@@ -267,8 +316,9 @@ def run_streaming_cmd(
     parse_jsonl_progress: bool = True,
     capture_stdout: bool = False,
     timeout_s: float = 1800.0,
+    stall_timeout_s: float | None = None,
 ) -> tuple[int, str]:
-    """Chạy tiến trình con, đọc stdout/stderr song song chống deadlock, đẩy JSONL tiến trình về JobContext."""
+    """Chạy tiến trình con, đọc stdout/stderr song song chống deadlock, kèm watchdog treo."""
     run_env = dict(os.environ if env is None else env)
     run_env.setdefault("PYTHONUTF8", "1")
     run_env.setdefault("PYTHONIOENCODING", "utf-8")
@@ -290,19 +340,33 @@ def run_streaming_cmd(
     out_chunks: list[str] = []
     finished = threading.Event()
     timed_out = threading.Event()
+    stalled = threading.Event()
+    last_activity = [time.monotonic()]
 
     def _on_timeout() -> None:
         if not finished.is_set() and proc.poll() is None:
             timed_out.set()
-            try:
-                proc.kill()
-            except Exception:
-                pass
+            _kill_process_tree(proc)
+
+    def _stall_watchdog() -> None:
+        if stall_timeout_s is None or stall_timeout_s <= 0:
+            return
+        poll_iv = max(0.05, min(0.25, stall_timeout_s / 3.0))
+        while not finished.wait(timeout=poll_iv):
+            if proc.poll() is not None:
+                return
+            idle_s = time.monotonic() - last_activity[0]
+            if idle_s >= stall_timeout_s and not ctx.is_cancelled():
+                stalled.set()
+                ctx.log(f"⚠ Phát hiện tiến trình treo ({idle_s:.1f}s không phản hồi) — đang dọn cây tiến trình...")
+                _kill_process_tree(proc)
+                return
 
     def _read_stderr() -> None:
         if not proc.stderr:
             return
         for raw in proc.stderr:
+            last_activity[0] = time.monotonic()
             line = raw.strip()
             if not line:
                 continue
@@ -325,14 +389,16 @@ def run_streaming_cmd(
     ctx.attach_process(proc)
     t_err = threading.Thread(target=_read_stderr, daemon=True)
     t_err.start()
+    t_watch: threading.Thread | None = None
+    if stall_timeout_s is not None and stall_timeout_s > 0:
+        t_watch = threading.Thread(target=_stall_watchdog, daemon=True)
+        t_watch.start()
     try:
         if proc.stdout:
             for raw in proc.stdout:
+                last_activity[0] = time.monotonic()
                 if ctx.is_cancelled():
-                    try:
-                        proc.kill()
-                    except Exception:
-                        pass
+                    _kill_process_tree(proc)
                     proc.wait()
                     raise JobCancelled("Tác vụ đã bị hủy.")
                 if capture_stdout:
@@ -348,6 +414,8 @@ def run_streaming_cmd(
     finally:
         finished.set()
         timer.cancel()
+        if t_watch is not None:
+            t_watch.join(timeout=1.0)
         ctx.detach_process(proc)
         for stream in (proc.stdout, proc.stderr):
             if stream is not None:
@@ -356,6 +424,8 @@ def run_streaming_cmd(
                 except Exception:
                     pass
 
+    if stalled.is_set():
+        raise JobStalledError(f"Tiến trình bị treo (không phản hồi sau {stall_timeout_s:.1f}s).")
     if timed_out.is_set():
         raise TimeoutError(f"Lệnh vượt quá thời gian chờ ({timeout_s:.0f}s).")
     return rc, "".join(out_chunks)
