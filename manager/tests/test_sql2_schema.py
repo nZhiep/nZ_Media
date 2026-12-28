@@ -46,7 +46,7 @@ class TestSql2MucTieuSchema(unittest.TestCase):
             )
 
         viec_files = sorted((SQL_DIR / "du-lieu" / "viec").glob("*.md"))
-        self.assertEqual(len(viec_files), 35, f"Mong đợi 35 việc, thấy {len(viec_files)}")
+        self.assertEqual(len(viec_files), 43, f"Mong đợi 43 việc, thấy {len(viec_files)}")
         for fp in viec_files:
             fm = _parse_frontmatter(fp)
             self.assertTrue(fm.get("ten"), f"Thiếu trường 'ten' trong {fp.name}")

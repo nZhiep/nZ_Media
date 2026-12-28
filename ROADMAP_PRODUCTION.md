@@ -13,8 +13,8 @@ Kho theo dõi công việc đồng bộ: `kho_nZ_SQL/du-lieu/muc_tieu/chang-5..7
 |---|---|---|---|---|---|---|
 | **NZM 0.2** | **P0** | Quản lý tài nguyên, kiểm thử tải dài & đóng gói | `R0–R3` | 🟡 Đang làm (`R0`/`R1` xong, `R2` harness xong) | Nền `6b6fd2c` | Đạt đủ 6 kịch bản `stress_suite.py` + cài sạch trên Windows trắng |
 | **NZM 0.3** | **P1** | `*.nzmproject` dùng chung & Production Queue bền vững | `Q0–Q3` | 🟢 Hoàn tất (`Q0–Q3` xong) | `R1` | Sửa 1 câu chỉ dựng lại phần liên quan; mất điện/tắt ngang khôi phục đúng bước |
-| **NZM 0.4** | **P1** | Nâng cấp AI tiếng Việt (ASR, TTS, VisionAI) | `V0–V3` | ⚪ Chưa bắt đầu | `Q0` | Báo cáo WER 5 clip chuẩn, thư viện giọng nhân vật & QA phụ đề tự động |
-| **NZM 0.5** | **P2** | NZM MCP Server (12 tool) & kết nối `nZ SQL 2` | `C0–C3` | ⚪ Chưa bắt đầu | `Q2`, `V2` | AI điều phối trọn 1 tập mẫu từ `nZ SQL 2` → MP4 qua MCP |
+| **NZM 0.4** | **P1** | Nâng cấp AI tiếng Việt (ASR, TTS, VisionAI) | `V0–V3` | 🟡 Đang làm (`V1–V3` xong, `V0` SDK/CLI xong chờ đo 5 clip thật) | `Q0` | Báo cáo WER 5 clip chuẩn, thư viện giọng nhân vật & QA phụ đề tự động |
+| **NZM 0.5** | **P2** | NZM MCP Server (12 tool) & kết nối `nZ SQL 2` | `C0–C3` | 🟢 Hoàn tất (`C0–C3` xong) | `Q2`, `V2` | AI điều phối trọn 1 tập mẫu từ `nZ SQL 2` → MP4 qua MCP |
 | **NZM 0.6** | **P2** | Animation Engine nâng cao (IK, Camera, Continuity) | `E0–E3` | ⚪ Chưa bắt đầu | `Q1`, `A0–A9` | Dùng lại thư viện nhân vật/động tác, 2-bone IK sạch, Incremental Render tự động |
 | **NZM 0.7** | **P3** | Studio dựng phim trực quan | `S0–S2` | ⚪ Chưa bắt đầu | `Q1`, `E3` | Chỉnh phụ đề/giọng/cảnh trên timeline nối thẳng `*.nzmproject` |
 | **NZM 1.0** | **GA** | Dây chuyền sản xuất nội dung tự động hoàn chỉnh | `GA` | ⚪ Chưa bắt đầu | `0.2–0.7` | Chạy hàng loạt qua đêm ổn định từ kịch bản → QA → MP4 |
@@ -108,26 +108,26 @@ Kho theo dõi công việc đồng bộ: `kho_nZ_SQL/du-lieu/muc_tieu/chang-5..7
 ### NZM 0.4 · Nâng cấp AI tiếng Việt (P1)
 
 #### `V0` · ASR tiếng Việt & đối chiếu WER *(gộp baseline 5 clip của M0)*
-- [ ] Chuẩn bị 5 clip đo chuẩn ngoài Git (có bản chép tay) để đo WER của `small-q5` vs `large-v3-turbo-q5` vs `legacy`.
-- [ ] Nạp từ điển tên riêng từ `*.nzmproject` (`glossary`) vào `--prompt`/`--hotwords`.
-- [ ] Tự gắn cờ câu độ tin cậy thấp (`avg_logprob`, `no_speech_prob`, `compression_ratio`) và nhận dạng lại bằng `large-v3-turbo-q5`.
+- [ ] Chuẩn bị 5 clip đo chuẩn ngoài Git (có bản chép tay) để đo WER của `small-q5` vs `large-v3-turbo-q5` vs `legacy` (đã có CLI `tools/bench_asr_wer.py` kèm `--self-test`).
+- [x] Nạp từ điển tên riêng từ `*.nzmproject` (`glossary`) vào `--hotwords` (`build_asr_hotwords`).
+- [x] Tự gắn cờ câu độ tin cậy thấp (`avg_logprob`, `no_speech_prob`, `compression_ratio`) và hàm nhận dạng lại có chọn lọc bằng `large-v3-turbo-q5` (`flag_low_confidence_segments`, `redecode_flagged_segments`).
 - **Đạt khi:** có bảng số đo WER/RTF thật và tỷ lệ sai tên riêng giảm rõ trên bộ mẫu.
 
 #### `V1` · Diarization & căn chỉnh lời thoại theo kịch bản gốc
-- [ ] Gắn nhãn người nói (`SPK_0`, `SPK_1`...) trên ONNX/DirectML (0% PyTorch).
-- [ ] Căn chỉnh lời thoại tự động theo kịch bản có sẵn trong `*.nzmproject/script/`.
+- [x] Gắn nhãn người nói (`SPK_0`, `SPK_1`...) thuần `wave` + `numpy` (0% PyTorch, `diarize_segments_lightweight`).
+- [x] Căn chỉnh lời thoại tự động theo kịch bản có sẵn (`align_transcript_to_script`, DP đơn điệu giữ nguyên mốc thời gian).
 - **Đạt khi:** phim hội thoại 2 người gán đúng lượt và mốc thời gian ổn định.
 
 #### `V2` · TTS tiếng Việt nâng cao
-- [ ] Thư viện giọng nhân vật gắn `*.nzmproject/characters/` giữ nhất quán xuyên tập.
-- [ ] Bảng nhớ cách phát âm tên riêng trước `sea_g2p`.
-- [ ] Điều khiển cảm xúc/ngắt nghỉ theo câu (nối A9) và tự căn thời lượng trong biên tự nhiên (`0.90×–1.18×`).
+- [x] Thư viện giọng nhân vật gắn `*.nzmproject/characters/` giữ nhất quán xuyên tập (`CharacterVoiceLibrary`).
+- [x] Bảng nhớ cách phát âm tên riêng trước `sea_g2p` (`apply_pronunciation_dict` + nối `--pronunciation-json` và `pronunciations` trong `tools/tts_dml.py`).
+- [x] Điều khiển cảm xúc/ngắt nghỉ theo câu (nối A9, `format_tts_utterance`) và tự căn thời lượng trong biên tự nhiên (`0.90×–1.18×`, `fit_speech_duration`).
 - **Đạt khi:** 10 câu tên riêng/đa cảm xúc đọc đúng, không vỡ âm, có cảnh báo khi tràn khung.
 
 #### `V3` · VisionAI sản xuất & QA tự động
-- [ ] Nhận diện nhân vật xuyên cảnh và phát hiện người đang nói.
-- [ ] Phân tích bố cục khung truyện tranh (thứ tự panel/bong bóng) và gợi ý chuyển động camera.
-- [ ] Kiểm tra phụ đề bị che hoặc vượt khung hình an toàn (xuất báo cáo QA JSON).
+- [x] Nhận diện nhân vật xuyên cảnh và phát hiện người đang nói (`analyze_scene_visuals` bọc lười `nzvision.client.chat_image`).
+- [x] Phân tích bố cục khung truyện tranh (thứ tự panel/bong bóng) và gợi ý chuyển động camera (`suggest_camera_moves`).
+- [x] Kiểm tra phụ đề bị che hoặc vượt khung hình an toàn (xuất báo cáo QA JSON, `check_subtitle_layout`).
 - **Đạt khi:** bắt đúng các lỗi phụ đề tràn/che cố ý trên bộ mẫu QA.
 
 ---
@@ -135,14 +135,14 @@ Kho theo dõi công việc đồng bộ: `kho_nZ_SQL/du-lieu/muc_tieu/chang-5..7
 ### NZM 0.5 · NZM MCP Server & kết nối `nZ SQL 2` (P2)
 
 #### `C0` · Khung MCP Server hợp nhất
-- [ ] Xây `manager/media_manager/mcp_server.py` + `bin/nzm-mcp.bat` (stdio, khóa quyền đường dẫn, kết nối `Resource Manager` & `Production Queue`).
+- [x] Xây `manager/media_manager/mcp_server.py` + `bin/nzm-mcp.bat` (stdio, khóa quyền đường dẫn, AI Control, kết nối `Resource Manager` & `Production Queue`).
 #### `C1` · 6 công cụ lõi
-- [ ] `nzm_project`, `nzm_assets`, `nzm_transcribe`, `nzm_translate`, `nzm_tts`, `nzm_queue`.
+- [x] `nzm_project`, `nzm_assets`, `nzm_transcribe`, `nzm_translate`, `nzm_tts`, `nzm_queue`.
 #### `C2` · 6 công cụ hoạt hình & kiểm chứng
-- [ ] `nzm_character`, `nzm_animation`, `nzm_timeline`, `nzm_preview`, `nzm_render`, `nzm_quality_check`.
+- [x] `nzm_character`, `nzm_animation`, `nzm_timeline`, `nzm_preview`, `nzm_render`, `nzm_quality_check`.
 #### `C3` · Cầu nối hai chiều `nZ SQL 2 ↔ nZ Media`
-- [ ] AI đọc nhân vật/kịch bản/quy tắc từ `nZ SQL 2` → tạo `*.nzmproject` → chạy dây chuyền qua `nzm_queue` → ghi ngược trạng thái & thành phẩm vào `nZ SQL 2`.
-- **Đạt khi:** hoàn thành 1 tập mẫu end-to-end chỉ qua gọi MCP mà không lỗi khóa/tài nguyên.
+- [x] AI đọc nhân vật/kịch bản/quy tắc từ `nZ SQL 2` → tạo `*.nzmproject` → chạy dây chuyền qua `nzm_queue` → ghi ngược trạng thái & thành phẩm vào `nZ SQL 2` (`manager/media_manager/sql2_bridge.py`, xác thực `luat.json` & ghi `nzm_sync.jsonl`).
+- **Đạt khi:** hoàn thành 1 tập mẫu end-to-end chỉ qua gọi MCP mà không lỗi khóa/tài nguyên (đã kiểm chứng bằng `manager/tests/test_mcp_server.py` kèm `nzm.exe check`).
 
 ---
 

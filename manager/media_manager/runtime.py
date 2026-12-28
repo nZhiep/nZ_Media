@@ -27,7 +27,7 @@ def _dir_size(path: Path) -> int:
 
 
 def expected_cli_shims() -> list[str]:
-    names = {"nzm.bat", "nzm-sys.bat"}
+    names = {"nzm.bat", "nzm-sys.bat", "nzm-mcp.bat"}
     for man in catalog.load_manifests().values():
         shim = man.get("cli_shim")
         if isinstance(shim, dict) and shim.get("name"):
@@ -175,6 +175,26 @@ def generate_cli_shims(bin_dir: Path | None = None) -> dict[str, Any]:
         newline="\r\n",
     )
     created.append(sys_bat.name)
+
+    # 2b. nzm-mcp.bat (MCP Server hợp nhất 12 công cụ cho nZ Media)
+    mcp_bat = target / "nzm-mcp.bat"
+    mcp_bat.write_text(
+        "\n".join([
+            "@echo off",
+            "chcp 65001 >nul",
+            "setlocal",
+            'for %%I in ("%~dp0..") do set "NZM_ROOT=%%~fI"',
+            'set "PYTHONPATH=%NZM_ROOT%\\manager;%NZM_ROOT%\\shared_code"',
+            'set "PYTHONUTF8=1"',
+            'set "PYTHONIOENCODING=utf-8"',
+            'if not defined NZ_MEDIA_ROOT set "NZ_MEDIA_ROOT=%NZM_ROOT%"',
+            *py_detect,
+            '"%NZM_PY%" -m media_manager.mcp_server %*',
+        ]) + "\n",
+        encoding="utf-8",
+        newline="\r\n",
+    )
+    created.append(mcp_bat.name)
 
     # 3. Shim tương đối cho từng app theo manifest
     manifests = catalog.load_manifests()

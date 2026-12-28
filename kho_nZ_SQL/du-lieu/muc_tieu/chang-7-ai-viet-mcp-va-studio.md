@@ -1,6 +1,6 @@
 ---
 ten: Chặng 7 (NZM 0.4–1.0) - AI tiếng Việt, MCP Server + nZ SQL 2, Animation nâng cao & Studio
-trang_thai: mới
+trang_thai: đang làm
 ---
 Tổng hợp các chặng mở rộng sau khi ổn định `0.2–0.3`:
 - **NZM 0.4 (`V0–V3`):** ASR (glossary dự án, diarization, re-decode câu yếu, đo WER 5 clip), TTS (thư viện giọng nhân vật, phát âm tên riêng, cảm xúc A9), VisionAI (bố cục truyện tranh, người nói, QA phụ đề).

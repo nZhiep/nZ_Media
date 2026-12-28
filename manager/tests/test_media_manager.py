@@ -66,7 +66,7 @@ class TestCatalogAndState(unittest.TestCase):
             res = runtime.generate_cli_shims(bin_dir=bd)
             self.assertTrue(res["ok"])
             for name in (
-                "nzm.bat", "nzm-sys.bat", "nzcap.bat", "nz-comic.bat",
+                "nzm.bat", "nzm-sys.bat", "nzm-mcp.bat", "nzcap.bat", "nz-comic.bat",
                 "nztv.bat", "nz-tts.bat", "nzdl.bat", "nz-vision.bat",
             ):
                 p = bd / name

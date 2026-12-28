@@ -46,6 +46,7 @@ import tempfile
 import threading
 import time
 from typing import Any, Optional
+import unicodedata
 import wave
 
 import numpy as np
@@ -334,6 +335,58 @@ def ensure_tts_deps() -> None:
 
 def _assert_no_torch() -> bool:
     return "torch" not in sys.modules
+
+
+def _apply_pronunciations(text: str, pronunciations: Optional[dict[str, str]]) -> str:
+    """Áp dụng từ điển phát âm trước khi gọi `phonemize_text_with_emotions`.
+
+    Ưu tiên dùng `nz_media_sdk.vietnamese_ai.apply_pronunciation_dict`, fallback
+    sang regex thuần nếu SDK không có trên `sys.path`.
+    """
+    if not text or not pronunciations or not isinstance(pronunciations, dict):
+        return text
+    try:
+        from nz_media_sdk.vietnamese_ai import apply_pronunciation_dict  # noqa: PLC0415
+        return apply_pronunciation_dict(text, pronunciations)
+    except Exception:
+        sdk_root = _MEDIA_ROOT / "shared_code"
+        if sdk_root.is_dir() and str(sdk_root) not in sys.path:
+            sys.path.insert(0, str(sdk_root))
+            try:
+                from nz_media_sdk.vietnamese_ai import apply_pronunciation_dict  # noqa: PLC0415
+                return apply_pronunciation_dict(text, pronunciations)
+            except Exception:
+                pass
+    norm_text = unicodedata.normalize("NFC", str(text))
+    pairs: list[tuple[str, str]] = []
+    lookup: dict[str, str] = {}
+    for k, v in pronunciations.items():
+        if not isinstance(k, str) or not isinstance(v, str):
+            continue
+        kn = unicodedata.normalize("NFC", k).strip()
+        vn = unicodedata.normalize("NFC", v).strip()
+        if not kn:
+            continue
+        pairs.append((kn, vn))
+        lookup[kn.casefold()] = vn
+    if not pairs:
+        return norm_text
+    pairs.sort(key=lambda kv: -len(kv[0]))
+    pat = re.compile(
+        r"(?<!\w)(?:" + "|".join(re.escape(k) for k, _ in pairs) + r")(?!\w)",
+        flags=re.IGNORECASE | re.UNICODE,
+    )
+    return pat.sub(lambda m: lookup.get(m.group(0).casefold(), m.group(0)), norm_text)
+
+
+def _load_pronunciation_json(path_str: str) -> dict[str, str]:
+    p = Path(path_str)
+    if not p.is_file():
+        raise FileNotFoundError(f"Không tìm thấy tệp từ điển phát âm: {p}")
+    raw = json.loads(p.read_text(encoding="utf-8-sig"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"Từ điển phát âm phải là JSON object: {p}")
+    return {str(k): str(v) for k, v in raw.items() if isinstance(k, str) and isinstance(v, str)}
 
 
 def _find_voice_asset(filename: str, models_dir: Optional[Path] = None) -> Path:
@@ -1053,6 +1106,7 @@ class TurboOnnxEngine:
         ref_audio: Optional[str] = None,
         temperature: float = 0.8,
         speed: float = 1.0,
+        pronunciations: Optional[dict[str, str]] = None,
     ) -> tuple[np.ndarray, int, bool]:
         from vieneu_utils.core_utils import gaps_to_silence, join_audio_chunks  # noqa: PLC0415
         from vieneu_utils.phonemize_text import (  # noqa: PLC0415
@@ -1063,7 +1117,8 @@ class TurboOnnxEngine:
             spk_emb, ref_codes = self._enroll_ref(ref_audio, denoise=True)
         else:
             spk_emb, ref_codes = self._resolve_preset(base_voice or "Mai Anh")
-        chunks, gaps = normalize_to_chunks_v3_with_gaps(text, max_chars=256)
+        prep_text = _apply_pronunciations(text, pronunciations)
+        chunks, gaps = normalize_to_chunks_v3_with_gaps(prep_text, max_chars=256)
         if not chunks:
             return np.zeros(0, dtype=np.float32), self.SAMPLE_RATE, False
         wavs = [
@@ -1201,6 +1256,7 @@ class NanoOnnxEngine:
         ref_audio: Optional[str] = None,
         temperature: float = 0.8,
         speed: float = 1.0,
+        pronunciations: Optional[dict[str, str]] = None,
     ) -> tuple[np.ndarray, int, bool]:
         from vieneu_utils.core_utils import gaps_to_silence, join_audio_chunks  # noqa: PLC0415
         from vieneu_utils.phonemize_text import (  # noqa: PLC0415
@@ -1215,7 +1271,8 @@ class NanoOnnxEngine:
         if name not in self.presets:
             name = next(iter(self.presets))
         p = self.presets[name]
-        chunks, gaps = normalize_to_chunks_v3_with_gaps(text, max_chars=140)
+        prep_text = _apply_pronunciations(text, pronunciations)
+        chunks, gaps = normalize_to_chunks_v3_with_gaps(prep_text, max_chars=140)
         if not chunks:
             return np.zeros(0, dtype=np.float32), self.SAMPLE_RATE, True
         wavs = [
@@ -1642,6 +1699,7 @@ class TtsManager:
         polish: bool = False,
         ref_audio: Optional[str] = None,
         mode: Optional[str] = None,
+        pronunciations: Optional[dict[str, str]] = None,
     ) -> dict[str, Any]:
         t0 = time.perf_counter()
         if not text or not text.strip():
@@ -1684,12 +1742,14 @@ class TtsManager:
         total_reverb = max(float(prof.get("reverb", 0.0)), float(tone_reverb))
         temp = float(prof.get("temperature", 0.8))
 
+        synth_text = _apply_pronunciations(text.strip(), pronunciations)
         raw_wav, sr, speed_native = eng.synthesize(
-            text.strip(),
+            synth_text,
             base_voice=prof.get("base") or "Mai Anh",
             ref_audio=ref_resolved,
             temperature=temp,
             speed=total_speed,
+            pronunciations=None,
         )
         final_wav, out_sr = postprocess_audio(
             raw_wav,
@@ -1730,7 +1790,11 @@ class TtsManager:
 
 
 # ── Chế độ giữ phiên tương tác JSONL (--serve-stdio) ──────────────────────────
-def run_serve_stdio(mgr: TtsManager, idle_unload_s: float) -> int:
+def run_serve_stdio(
+    mgr: TtsManager,
+    idle_unload_s: float,
+    default_pronunciations: Optional[dict[str, str]] = None,
+) -> int:
     stop_evt = threading.Event()
 
     def _watchdog():
@@ -1799,6 +1863,12 @@ def run_serve_stdio(mgr: TtsManager, idle_unload_s: float) -> int:
                     out_s = req.get("out")
                     if not out_s:
                         raise ValueError("Thiếu trường 'out'.")
+                    req_prons = req.get("pronunciations")
+                    if req_prons is not None and not isinstance(req_prons, dict):
+                        raise ValueError("Trường 'pronunciations' phải là object JSON.")
+                    merged_prons: Optional[dict[str, str]] = None
+                    if default_pronunciations or req_prons:
+                        merged_prons = {**(default_pronunciations or {}), **(req_prons or {})}
                     res = mgr.synth_to_file(
                         text=str(req.get("text", "")),
                         voice=str(req.get("voice", DEFAULT_FEMALE_VOICE)),
@@ -1809,6 +1879,7 @@ def run_serve_stdio(mgr: TtsManager, idle_unload_s: float) -> int:
                         polish=bool(req.get("polish", False)),
                         ref_audio=req.get("ref_audio") or None,
                         mode=req.get("mode") or None,
+                        pronunciations=merged_prons,
                     )
                     emit_json(res)
                 else:
@@ -1845,6 +1916,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--idle-unload-s", type=float, default=90.0, help="Tự giải phóng model sau N giây rảnh (serve-stdio)")
     p.add_argument("--models-dir", default="", help="Thư mục models/tts ghi đè")
     p.add_argument("--data-dir", action="append", default=[], help="Thư mục data chứa custom_voices.json")
+    p.add_argument("--pronunciation-json", default="", help="Đường dẫn JSON từ điển phát âm {thuật ngữ: cách đọc}")
     p.add_argument("--json", action="store_true", help="Xuất kết quả JSON chuẩn lên stdout")
     return p
 
@@ -1865,6 +1937,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     args = build_parser().parse_args(argv)
     models_dir = Path(args.models_dir) if args.models_dir else None
     data_dirs = _collect_data_dirs(args.data_dir)
+    cli_pronunciations: Optional[dict[str, str]] = None
+    if args.pronunciation_json:
+        cli_pronunciations = _load_pronunciation_json(args.pronunciation_json)
     mgr = TtsManager(mode=args.mode, models_dir=models_dir, data_dirs=data_dirs)
 
     # 1. list-voices
@@ -1888,7 +1963,11 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     # 2. serve-stdio
     if args.serve_stdio:
-        return run_serve_stdio(mgr, idle_unload_s=float(args.idle_unload_s))
+        return run_serve_stdio(
+            mgr,
+            idle_unload_s=float(args.idle_unload_s),
+            default_pronunciations=cli_pronunciations,
+        )
 
     # 3. jobs.json batch
     if args.jobs:
@@ -1909,6 +1988,10 @@ def main(argv: Optional[list[str]] = None) -> int:
             results: list[dict[str, Any]] = []
             for idx, job in enumerate(jobs, 1):
                 emit_progress("Tổng hợp TTS", (idx - 1) / len(jobs), f"{idx}/{len(jobs)} câu")
+                merged_prons: Optional[dict[str, str]] = None
+                job_prons = job.get("pronunciations") if isinstance(job.get("pronunciations"), dict) else None
+                if cli_pronunciations or job_prons:
+                    merged_prons = {**(cli_pronunciations or {}), **(job_prons or {})}
                 r = mgr.synth_to_file(
                     text=str(job["text"]),
                     voice=str(job.get("voice") or args.voice),
@@ -1919,6 +2002,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                     polish=bool(args.polish or job.get("polish", False)),
                     ref_audio=(job.get("ref_audio") or args.ref_audio or None),
                     mode=args.mode,
+                    pronunciations=merged_prons,
                 )
                 if "id" in job:
                     r["id"] = job["id"]
@@ -1984,6 +2068,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             polish=bool(args.polish),
             ref_audio=(args.ref_audio or None),
             mode=args.mode,
+            pronunciations=cli_pronunciations,
         )
         if args.json:
             emit_json(res)
