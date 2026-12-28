@@ -164,6 +164,101 @@ class TestMediaServerApi(unittest.TestCase):
                 self.assertEqual(res["settings"]["ai_defaults"]["asr"], "nzm")
                 self.assertTrue(res["settings"]["ai_defaults"]["tts_polish"])
 
+    def test_api_cancel_queued_and_running_subprocess_and_ui_cancel_support(self):
+        import os
+
+        st, html = self._get("/", auth=False)
+        self.assertEqual(st, 200)
+        self.assertIn('id="console-cancel"', html)
+
+        st, js = self._get("/app.js", auth=False)
+        self.assertEqual(st, 200)
+        self.assertIn("Đã hủy", js)
+        self.assertIn("/cancel", js)
+        self.assertIn('st === "cancelled"', js)
+        self.assertIn("jobPollSeq", js)
+
+        st, css = self._get("/style.css", auth=False)
+        self.assertEqual(st, 200)
+        self.assertIn(".console-status-badge.cancelled", css)
+        self.assertIn(".job-dock-dot.cancelled", css)
+
+        def _pid_alive(pid: int) -> bool:
+            if os.name == "nt":
+                import ctypes
+                k32 = ctypes.windll.kernel32
+                handle = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+                if not handle:
+                    return False
+                try:
+                    code = ctypes.c_ulong(0)
+                    ok = k32.GetExitCodeProcess(handle, ctypes.byref(code))
+                    return bool(ok and code.value == 259)  # STILL_ACTIVE
+                finally:
+                    k32.CloseHandle(handle)
+            try:
+                os.kill(pid, 0)
+                return True
+            except OSError:
+                return False
+
+        jm = jobs.JobManager()
+        with mock.patch.object(server, "JOBS", jm):
+            st, _ = self._post("/api/jobs/nonexistent/cancel", {})
+            self.assertEqual(st, 404)
+
+            child_pid_box: list[int] = []
+            started = threading.Event()
+
+            def _run_sleeper(ctx: jobs.JobContext):
+                def _wrap_log(msg: str) -> None:
+                    if msg.startswith("PID:"):
+                        child_pid_box.append(int(msg.split(":", 1)[1]))
+                        started.set()
+                orig_log = ctx.log
+                ctx.log = lambda m: (_wrap_log(m), orig_log(m))[1]  # type: ignore[method-assign]
+                jobs.run_streaming_cmd(
+                    [sys.executable, "-c", "import os,time; print(f'PID:{os.getpid()}', flush=True); time.sleep(30)"],
+                    ctx,
+                    parse_jsonl_progress=False,
+                    timeout_s=35.0,
+                )
+
+            j_run = jm.submit("Sleeping subprocess", "ai", _run_sleeper)
+            self.assertTrue(started.wait(timeout=3.0), "Subprocess không khởi chạy kịp")
+            j_queued = jm.submit("Queued behind sleeper", "ai", lambda _ctx: "should_not_run")
+
+            # Hủy tác vụ đang chờ
+            st, q_res = self._post(f"/api/jobs/{j_queued.id}/cancel", {})
+            self.assertEqual(st, 200)
+            self.assertTrue(q_res["ok"])
+            self.assertEqual(q_res["status"], "cancelled")
+            st, q_raw = self._get(f"/api/jobs/{j_queued.id}")
+            self.assertEqual(st, 200)
+            self.assertEqual(json.loads(q_raw)["status"], "cancelled")
+
+            # Hủy tác vụ đang chạy subprocess thật
+            st, r_res = self._post(f"/api/jobs/{j_run.id}/cancel", {})
+            self.assertEqual(st, 200)
+            self.assertTrue(r_res["ok"] and r_res["cancelled"])
+
+            deadline = time.monotonic() + 4.0
+            final_status = ""
+            while time.monotonic() < deadline:
+                st, r_raw = self._get(f"/api/jobs/{j_run.id}")
+                self.assertEqual(st, 200)
+                final_status = json.loads(r_raw)["status"]
+                if final_status == "cancelled":
+                    break
+                time.sleep(0.05)
+            self.assertEqual(final_status, "cancelled")
+
+            child_pid = child_pid_box[0]
+            deadline = time.monotonic() + 3.0
+            while time.monotonic() < deadline and _pid_alive(child_pid):
+                time.sleep(0.05)
+            self.assertFalse(_pid_alive(child_pid), f"Tiến trình con PID {child_pid} vẫn chạy sau khi hủy!")
+
 
 class TestJobsAndDoctorHardening(unittest.TestCase):
     def test_job_manager_eviction_preserves_running_jobs_and_supports_cancel(self):

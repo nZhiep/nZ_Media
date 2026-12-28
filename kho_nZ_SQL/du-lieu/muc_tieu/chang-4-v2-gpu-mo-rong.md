@@ -1,20 +1,24 @@
 ---
 ten: Chặng 4 (V2) - Tăng tốc GPU Windows (D3D11/NVENC) & khắc phục giới hạn V1
-trang_thai: đang làm (xong lõi V2.1/V2.2, chờ nghiệm thu RTX 4060)
+trang_thai: đang làm
 ---
 > **[Lịch sử 2026-12-17] TRẠNG THÁI (2026-12-17): TẠM DỪNG — chưa bắt đầu code GPU.** Người dùng dặn: *"không làm gì cả, note lại hết"*. Chỉ bắt đầu từ [[@viec/gpu-0-spike]] khi người dùng ra lệnh. Không ai (Claude hay Antigravity) tự bắt đầu. (Trạng thái `mới` = chưa làm gì.)
 
 ## Cập nhật tiến độ thực tế (2026-12-28)
+Ghi chú trạng thái hiện hành: **đã xong lõi V2.1/V2.2, chờ nghiệm thu RTX 4060**.
+
 - **Tách kho độc lập:** `nZ_Media` đã tách thành kho riêng (không còn nằm trong `D:\nZ_System\nZ_Media`), kèm môi trường `.venv` không-CUDA và trung tâm `nZ Media System`.
 - **Các việc lõi GPU đã hoàn tất (`trang_thai: xong`):** [[@viec/gpu-0-spike]], [[@viec/gpu-1-nen-d3d11]], [[@viec/gpu-2-nhan-hlsl]], [[@viec/b-gpu-encode]], [[@viec/a-gpu-render]].
-- **Số đo đã kiểm chứng trên RTX 5060:**
-  - `nz_videoio_mf` (`bench_v21_encode`, [[@viec/b-gpu-encode]]): 1080×1920@30 encode **467,6 fps** / decode **1354,2 fps**; 3840×2160@60 encode **195,6 fps** / decode **258,6 fps**.
-  - `nzm bench` end-to-end GPU ([[@viec/a-gpu-render]]): 1080×1920 ảnh 147→291 fps, clip 109→156 fps, 4K@30 25→115 fps, 4K@60 30→148 fps.
-  - Đối chiếu lại ngày 2026-12-28 trên RTX 5060: 1080×1920 ảnh **321–363 fps**, 4K@60 **149,5 fps**.
-- **Hạng mục chưa kiểm chứng / còn lại:**
-  - Nghiệm thu trên máy phụ / **RTX 4060** ([[@viec/gpu-9-nghiem-thu-rtx]] — đang `chờ`).
-  - Tích hợp giải mã clip zero-copy `read_frame_gpu` vào `nz_timeline` và blur/màu tĩnh trên GPU.
-  - Kiểm thử độ bền & đỉnh RAM âm thanh với phim dài 60 phút.
+
+### Kết quả đã đo trên RTX 5060
+- `nz_videoio_mf` (`bench_v21_encode`, [[@viec/b-gpu-encode]]): 1080×1920@30 encode **467,6 fps** / decode **1354,2 fps**; 3840×2160@60 encode **195,6 fps** / decode **258,6 fps**.
+- `nzm bench` end-to-end GPU ([[@viec/a-gpu-render]]): 1080×1920 ảnh 147→291 fps, clip 109→156 fps, 4K@30 25→115 fps, 4K@60 30→148 fps.
+- Đối chiếu lại ngày 2026-12-28 trên RTX 5060: 1080×1920 ảnh **321–363 fps**, 4K@60 **149,5 fps**.
+
+### Mục tiêu chờ kiểm chứng (RTX 4060 & phim dài)
+- Nghiệm thu trên máy phụ / **RTX 4060** ([[@viec/gpu-9-nghiem-thu-rtx]] — đang `chờ`).
+- Tích hợp giải mã clip zero-copy `read_frame_gpu` vào `nz_timeline` và blur/màu tĩnh trên GPU.
+- Kiểm thử độ bền & đỉnh RAM âm thanh với phim dài 30–60 phút.
 
 ## Bối cảnh
 Người dùng chốt phạm vi **dùng cá nhân, thuần Windows** → không cần đánh đổi dung lượng hay độ phức tạp cho Linux/macOS. Tài liệu chi tiết đầy đủ đặt tại `D:\nZ_System\nZ_Media\ROADMAP_V2.md` để cả [[@nguoi/claude]] và [[@nguoi/antigravity]] cùng tham khảo và bàn bạc sau khi hoàn tất V1 ([[@viec/a-timeline]]).

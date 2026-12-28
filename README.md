@@ -73,9 +73,50 @@ Sau khi build, có thể đặt biến môi trường `NZM_EXE=D:\nZ_Media\targe
 - **Môi trường Python độc lập `.venv`** (`.\setup_env.ps1 -Mode nzm`): ~1,38 GB (0% PyTorch / CUDA).
 - **Kho model AI tải tùy chọn** (`models\`, `NZM-AI\`, cache TTS ONNX): tùy model người dùng chọn tải.
 
-## Thiết lập nhanh & kiểm tra sức khỏe
+## Cài mới từ Git trên máy Windows sạch
+
+Yêu cầu: Windows 10/11 x64, Python 3.12 (hoặc `uv`), Rust (`cargo`) + MSVC Build Tools. Không cần copy thư mục nào từ máy phát triển.
+
+```powershell
+# 1. Lấy mã nguồn
+git clone https://github.com/nZhiep/nZ_Media.git
+cd nZ_Media
+
+# 2. Tạo .venv Python 3.12 (0% PyTorch/CUDA) và tự tải + xác minh SHA-256
+#    5 wheel chính thức vào shared\ort_dml\ và shared\tts_deps\
+.\setup_env.ps1 -Mode nzm
+
+#    (Có thể chạy riêng/kiểm tra lại bất kỳ lúc nào:)
+.\.venv\Scripts\python.exe tools\install_ai_runtime.py --check
+.\.venv\Scripts\python.exe tools\install_ai_runtime.py
+
+# 3. Biên dịch lõi nzm.exe
+cargo build --release -p nz_cli
+New-Item -ItemType Directory -Force dist | Out-Null
+Copy-Item target\release\nzm.exe dist\nzm.exe -Force
+
+# 4. Tạo lại 8 CLI shim tương đối trong bin\
+.\bin\nzm-sys.bat shims
+
+# 5. Tải các model AI cần dùng
+.\dist\nzm.exe models download whisper-runtime
+.\dist\nzm.exe models download silero-vad
+.\dist\nzm.exe models download small-q5
+.\.venv\Scripts\python.exe tools\separate_dml.py --download-model
+.\.venv\Scripts\python.exe tools\classify_dml.py --download-model
+.\.venv\Scripts\python.exe tools\install_ai_runtime.py --download-tts-models
+
+# 6. Kiểm tra sức khỏe toàn hệ
+.\bin\nzm-sys.bat doctor
+```
+
+Các gói runtime AI dùng chung (ghim phiên bản & SHA-256 đầy đủ trong `runtime_packs.json` mục `shared_ai_runtime`):
+- `shared/ort_dml/`: `onnxruntime-directml==1.24.4` (cp312-win_amd64)
+- `shared/tts_deps/`: `sea-g2p==0.11.0`, `tokenizers==0.23.3`, `kaldi-native-fbank==1.23.3`, và chỉ `vieneu_utils/` + `vieneu/assets/` từ `vieneu==3.8.7` (0% PyTorch).
+
+## Thiết lập nhanh (máy đã có sẵn môi trường)
 
 1. Repo chính thức: https://github.com/nZhiep/nZ_Media
-2. Chạy `.\setup_env.ps1 -Mode nzm` để tạo môi trường Python 3.12 độc lập không cần PyTorch/CUDA.
+2. Chạy `.\setup_env.ps1 -Mode nzm` (thêm `-SkipSharedRuntime` nếu không muốn tải lại `shared\ort_dml\` / `shared\tts_deps\`).
 3. Chạy `cargo build --release -p nz_cli` và chép `target\release\nzm.exe` vào `dist\nzm.exe` (hoặc đặt biến `NZM_EXE`).
 4. Chạy `.\bin\nzm-sys.bat doctor` để kiểm tra toàn bộ lõi, GPU, OCR, model SHA-256, CLI shims và 5 ứng dụng.

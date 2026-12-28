@@ -49,9 +49,9 @@ ONNX_MODELS_SPEC = [
 ]
 
 TTS_HF_SLUGS = [
-    ("VieNeu-TTS v3 Turbo (48 kHz)", "models--pnnbao-ump--VieNeu-TTS-v3-Turbo", "auto / dml / cpu-int8 + clone giọng"),
-    ("VieNeu-TTS v3 Nano (24 kHz)", "models--pnnbao-ump--VieNeu-TTS-v3-Nano", "cpu-nano / nano-dml siêu nhanh"),
-    ("MOSS Audio Tokenizer Nano ONNX", "models--OpenMOSS-Team--MOSS-Audio-Tokenizer-Nano-ONNX", "codec decoder DirectML cho Turbo"),
+    ("VieNeu-TTS v3 Turbo (48 kHz)", "models--pnnbao-ump--VieNeu-TTS-v3-Turbo", "v3-turbo", "auto / dml / cpu-int8 + clone giọng"),
+    ("VieNeu-TTS v3 Nano (24 kHz)", "models--pnnbao-ump--VieNeu-TTS-v3-Nano", "v3-nano", "cpu-nano / nano-dml siêu nhanh"),
+    ("MOSS Audio Tokenizer Nano ONNX", "models--OpenMOSS-Team--MOSS-Audio-Tokenizer-Nano-ONNX", "moss-onnx", "codec decoder DirectML cho Turbo"),
 ]
 
 
@@ -259,10 +259,18 @@ def list_nzm_models() -> dict[str, Any]:
     hf_root = Path.home() / ".cache" / "huggingface" / "hub"
     local_tts_dir = paths.MODELS_DIR / "tts"
     tts_items: list[dict[str, Any]] = []
-    for label, slug, note in TTS_HF_SLUGS:
+    for label, slug, local_subdir, note in TTS_HF_SLUGS:
+        local_sub = local_tts_dir / local_subdir
         local_p = local_tts_dir / slug
         hf_p = hf_root / slug
-        found_p = local_p if local_p.is_dir() else (hf_p if hf_p.is_dir() else None)
+        if local_sub.is_dir():
+            found_p = local_sub
+        elif local_p.is_dir():
+            found_p = local_p
+        elif hf_p.is_dir():
+            found_p = hf_p
+        else:
+            found_p = None
         sz = _dir_size_bytes(found_p) if found_p else 0
         has_valid_files = False
         if found_p is not None and sz > 0:
@@ -279,6 +287,7 @@ def list_nzm_models() -> dict[str, Any]:
             vstatus = "installed_unverified"
         else:
             vstatus = "incomplete"
+        src = "models/tts" if (found_p in (local_sub, local_p) and found_p is not None) else ("hf_cache" if found_p else "missing")
         tts_items.append({
             "id": slug,
             "name": label,
@@ -286,8 +295,8 @@ def list_nzm_models() -> dict[str, Any]:
             "installed": vstatus == "installed_unverified",
             "verified": False,
             "verify_status": vstatus,
-            "source": "models/tts" if (found_p == local_p and found_p is not None) else ("hf_cache" if found_p else "missing"),
-            "path": str(found_p) if found_p else str(local_p),
+            "source": src,
+            "path": str(found_p) if found_p else str(local_sub),
             "size_mb": round(sz / (1024 * 1024), 1),
         })
 

@@ -76,6 +76,45 @@ class RunFfmpegLifecycleTests(unittest.TestCase):
                 self._run_with_warning_check(_run)
             self.assertLess(time.monotonic() - t0, 5.0)
 
+    def test_callback_value_error_propagates_kills_process_and_skips_100(self):
+        with tempfile.TemporaryDirectory() as td:
+            shim = _write_fake_ffmpeg(
+                Path(td),
+                "import time\nprint('out_time_us=200000', flush=True)\ntime.sleep(10)\n",
+            )
+            seen: list[float] = []
+
+            def _bad_value(p: float) -> None:
+                seen.append(p)
+                if p < 1.0:
+                    raise ValueError("bad progress")
+
+            t0 = time.monotonic()
+            with mock.patch.object(media, "ffmpeg_exe", return_value=str(shim)):
+                def _run():
+                    with self.assertRaisesRegex(ValueError, "bad progress"):
+                        media.run_ffmpeg([], duration=1.0, progress=_bad_value)
+                self._run_with_warning_check(_run)
+            self.assertLess(time.monotonic() - t0, 5.0)
+            self.assertEqual(seen, [0.2])
+            self.assertNotIn(1.0, seen)
+
+    def test_malformed_progress_line_is_safely_ignored(self):
+        with tempfile.TemporaryDirectory() as td:
+            shim = _write_fake_ffmpeg(
+                Path(td),
+                "print('out_time_us=N/A', flush=True)\n"
+                "print('out_time_us=abc', flush=True)\n"
+                "print('out_time_us=500000', flush=True)\n"
+                "print('progress=end', flush=True)\n",
+            )
+            seen: list[float] = []
+            with mock.patch.object(media, "ffmpeg_exe", return_value=str(shim)):
+                self._run_with_warning_check(
+                    lambda: media.run_ffmpeg([], duration=1.0, progress=seen.append)
+                )
+            self.assertEqual(seen, [0.5, 1.0])
+
     def test_nonzero_exit_raises_ffmpeg_error_no_resource_warning(self):
         with tempfile.TemporaryDirectory() as td:
             shim = _write_fake_ffmpeg(

@@ -123,9 +123,10 @@ def run_ffmpeg(args: list[str], duration: float = 0.0, progress: ProgressCb = No
                     if progress and duration > 0 and line.startswith("out_time_us="):
                         try:
                             us = int(line.split("=", 1)[1])
-                            progress(min(1.0, max(0.0, us / 1e6 / duration)))
                         except ValueError:
-                            pass
+                            us = None
+                        if us is not None:
+                            progress(min(1.0, max(0.0, us / 1e6 / duration)))
                 code = p.wait()
             except BaseException:
                 if p.poll() is None:

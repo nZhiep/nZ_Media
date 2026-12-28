@@ -103,6 +103,69 @@
     "nZ_CaptionVideo": ["faster-whisper>=1.2.1", "ctranslate2>=4.9", "demucs>=4.1"],
     "nZ_vi_tts": ["vieneu"]
   },
+  "shared_ai_runtime": {
+    "ort_dml": {
+      "target_dir": "shared/ort_dml",
+      "description": "ONNX Runtime DirectML 1.24.4 (Windows x64, Python 3.12) cho tách giọng / phân loại âm / TTS không-CUDA",
+      "wheels": [
+        {
+          "name": "onnxruntime-directml",
+          "version": "1.24.4",
+          "filename": "onnxruntime_directml-1.24.4-cp312-cp312-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/88/ea/33814eb0ec96775eda4c1d30b0d86e91d7d2cd0d84c66d3915aef0e06fa3/onnxruntime_directml-1.24.4-cp312-cp312-win_amd64.whl",
+          "sha256": "f2ecb68b7b7b259d2ef3112ae760149f9b5a1e7c0fbb73d539da6250a648a614",
+          "extract_prefixes": ["onnxruntime/", "onnxruntime_directml-1.24.4.dist-info/"],
+          "verify_markers": ["onnxruntime/__init__.py", "onnxruntime/capi/DirectML.dll"]
+        }
+      ]
+    },
+    "tts_deps": {
+      "target_dir": "shared/tts_deps",
+      "description": "Bộ phụ thuộc TTS không-PyTorch tách gọn từ các wheel chính thức PyPI (Windows x64, Python 3.12)",
+      "wheels": [
+        {
+          "name": "sea-g2p",
+          "version": "0.11.0",
+          "filename": "sea_g2p-0.11.0-cp310-abi3-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/45/df/3f6f3700b3b2168cb43da493fbc2d627ad0671d28f056224f328fb26f931/sea_g2p-0.11.0-cp310-abi3-win_amd64.whl",
+          "sha256": "95a98817b2c7a545345e97c400c0b85c0fc591d195996fe1654aefab36769d23",
+          "extract_prefixes": ["sea_g2p/"],
+          "verify_markers": ["sea_g2p/__init__.py"]
+        },
+        {
+          "name": "tokenizers",
+          "version": "0.23.3",
+          "filename": "tokenizers-0.23.3-cp310-abi3-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/d1/6c/24f074c9a0efb98e61b20aafe6b2641922d5db24e447d5d6daffd9e17555/tokenizers-0.23.3-cp310-abi3-win_amd64.whl",
+          "sha256": "1f0823bb00c5fdc98e487354d54dd55a03848d61a1a0bf29a68c77f24f3b26c3",
+          "extract_prefixes": ["tokenizers/"],
+          "verify_markers": ["tokenizers/__init__.py"]
+        },
+        {
+          "name": "kaldi-native-fbank",
+          "version": "1.23.3",
+          "filename": "kaldi_native_fbank-1.23.3-cp312-cp312-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/3b/2b/260b9fd448611f4ff4db671285585089e2fce626812f78c2e57dfedd4f0d/kaldi_native_fbank-1.23.3-cp312-cp312-win_amd64.whl",
+          "sha256": "078b0b05925212ac43d1dc6a47af16f3a27c56bcd11f718a52d3943e4fbe174f",
+          "extract_prefixes": ["kaldi_native_fbank/"],
+          "verify_markers": ["kaldi_native_fbank/__init__.py"]
+        },
+        {
+          "name": "vieneu",
+          "version": "3.8.7",
+          "filename": "vieneu-3.8.7-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/14/c4/c70748f8bd576f0938ca7c409f1d0423de19102f4dea0d4dbf0ff564da41/vieneu-3.8.7-py3-none-any.whl",
+          "sha256": "bc117105dc0206fa61132a777def858c917044c830509e17c80123c76dbf36e2",
+          "extract_prefixes": ["vieneu_utils/", "vieneu/assets/"],
+          "verify_markers": [
+            "vieneu_utils/core_utils.py",
+            "vieneu/assets/voices_v3_turbo.json",
+            "vieneu/assets/voices_v3_nano.json"
+          ]
+        }
+      ]
+    }
+  },
   "local_extras": {
     "ort_dml": "shared/ort_dml (onnxruntime-directml 1.24.4, ~71 MB)",
     "tts_deps": "shared/tts_deps (sea_g2p, tokenizers, vieneu_utils, kaldi_native_fbank, vieneu/assets/*.json, ~78 MB, 0% PyTorch)",

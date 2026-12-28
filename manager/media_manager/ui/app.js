@@ -16,10 +16,21 @@
     search: "",
     activeJobId: null,
     jobPollTimer: null,
+    jobPollSeq: 0,
     consoleHideTimer: null,
     jobLogOffset: 0,
     jobsCache: [],
   };
+
+  const JOB_STATUS_LABELS = {
+    queued: "Đang chờ",
+    running: "Đang chạy",
+    done: "Hoàn tất",
+    error: "Lỗi",
+    cancelled: "Đã hủy",
+  };
+  const isActiveStatus = (st) => st === "queued" || st === "running";
+  const isTerminalStatus = (st) => st === "done" || st === "error" || st === "cancelled";
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) =>
@@ -77,8 +88,45 @@
   $("btn-open-console").onclick = () => openConsole();
   $("console-close").onclick = () => $("console-drawer").classList.add("hidden");
   $("console-job-select").onchange = (e) => {
-    if (e.target.value) watchJob(e.target.value);
+    if (e.target.value) watchJob(e.target.value, { fromSelector: true });
   };
+  $("console-cancel").onclick = async () => {
+    const jid = state.activeJobId;
+    if (!jid) return;
+    const btn = $("console-cancel");
+    btn.disabled = true;
+    btn.textContent = "Đang hủy...";
+    try {
+      await api(`/api/jobs/${jid}/cancel`, "POST");
+      if (state.activeJobId === jid) {
+        if (typeof state.activeJobPoll === "function") {
+          await state.activeJobPoll();
+        } else {
+          watchJob(jid, { fromCancel: true });
+        }
+      }
+    } catch (e) {
+      toast(e.message || "Không hủy được tác vụ.", "error");
+      if (state.activeJobId === jid) {
+        btn.disabled = false;
+        btn.textContent = "■ Hủy";
+      }
+    }
+  };
+
+  function updateCancelButton(status) {
+    const btn = $("console-cancel");
+    if (!btn) return;
+    if (state.activeJobId && isActiveStatus(status)) {
+      btn.classList.remove("hidden");
+      btn.disabled = false;
+      btn.textContent = "■ Hủy";
+    } else {
+      btn.classList.add("hidden");
+      btn.disabled = false;
+      btn.textContent = "■ Hủy";
+    }
+  }
 
   async function refreshJobSelector() {
     try {
@@ -86,7 +134,12 @@
       state.jobsCache = jobs || [];
       const sel = $("console-job-select");
       sel.innerHTML = state.jobsCache.length
-        ? state.jobsCache.map((j) => `<option value="${esc(j.id)}">[${esc(j.created_at)}] ${esc(j.title)}</option>`).join("")
+        ? state.jobsCache
+            .map((j) => {
+              const lbl = JOB_STATUS_LABELS[j.status] || j.status;
+              return `<option value="${esc(j.id)}">[${esc(j.created_at)}] ${esc(j.title)} (${esc(lbl)})</option>`;
+            })
+            .join("")
         : `<option value="">Chưa có tác vụ</option>`;
       if (state.activeJobId) sel.value = state.activeJobId;
     } catch {}
@@ -97,12 +150,15 @@
     const lbl = $("dock-label");
     const pct = $("dock-pct");
     dot.className = `job-dock-dot ${job.status}`;
-    if (job.status === "running" || job.status === "queued") {
+    if (isActiveStatus(job.status)) {
       lbl.textContent = job.title;
       pct.textContent = `${job.progress}%`;
     } else if (job.status === "done") {
       lbl.textContent = "Hoàn tất tác vụ";
       pct.textContent = "100%";
+    } else if (job.status === "cancelled") {
+      lbl.textContent = "Đã hủy tác vụ";
+      pct.textContent = "⊘";
     } else {
       lbl.textContent = "Tác vụ có lỗi";
       pct.textContent = "!";
@@ -110,27 +166,46 @@
   }
 
   function watchJob(jobId, opts = {}) {
-    if (state.jobPollTimer) clearInterval(state.jobPollTimer);
+    if (state.jobPollTimer) {
+      clearInterval(state.jobPollTimer);
+      state.jobPollTimer = null;
+    }
     clearTimeout(state.consoleHideTimer);
+    const seq = ++state.jobPollSeq;
     state.activeJobId = jobId;
     state.jobLogOffset = 0;
+    state.activeJobPoll = null;
     let sawActive = false;
+    let handledTerminal = false;
     $("console-log").textContent = "";
     $("console-drawer").classList.remove("hidden");
+    updateCancelButton("");
     refreshJobSelector();
 
+    const stopPolling = () => {
+      if (state.jobPollSeq === seq && state.jobPollTimer) {
+        clearInterval(state.jobPollTimer);
+        state.jobPollTimer = null;
+      }
+      if (state.jobPollSeq === seq) {
+        state.activeJobPoll = null;
+      }
+    };
+
     const poll = async () => {
+      if (state.jobPollSeq !== seq || state.activeJobId !== jobId) return;
       try {
         const job = await api(`/api/jobs/${jobId}?since=${state.jobLogOffset}`);
+        if (state.jobPollSeq !== seq || state.activeJobId !== jobId) return;
         $("console-title").textContent = job.title;
         $("console-step").textContent = job.step || "";
         $("console-progress").style.width = `${job.progress}%`;
         const stEl = $("console-status");
-        const labels = { queued: "Đang chờ", running: "Đang chạy", done: "Hoàn tất", error: "Lỗi" };
-        stEl.textContent = labels[job.status] || job.status;
+        stEl.textContent = JOB_STATUS_LABELS[job.status] || job.status;
         stEl.className = `console-status-badge ${job.status}`;
         updateDock(job);
-        if (job.status === "running" || job.status === "queued") sawActive = true;
+        updateCancelButton(job.status);
+        if (isActiveStatus(job.status)) sawActive = true;
 
         if (job.logs && job.logs.length) {
           const logEl = $("console-log");
@@ -138,27 +213,36 @@
           logEl.scrollTop = logEl.scrollHeight;
           state.jobLogOffset = job.log_count;
         }
-        if (job.status === "done" || job.status === "error") {
-          clearInterval(state.jobPollTimer);
-          state.jobPollTimer = null;
-          toast(
-            job.status === "done" ? `Hoàn tất: ${job.title}` : `Lỗi: ${job.error || job.title}`,
-            job.status === "done" ? "ok" : "error"
-          );
-          if (opts.onDone) opts.onDone(job);
-          if (job.status === "done" && sawActive && !opts.keepOpen) {
-            state.consoleHideTimer = setTimeout(() => {
-              if (state.activeJobId === jobId) $("console-drawer").classList.add("hidden");
-            }, 1800);
+        if (isTerminalStatus(job.status)) {
+          stopPolling();
+          updateCancelButton(job.status);
+          if (!handledTerminal) {
+            handledTerminal = true;
+            const notify = sawActive || !opts.fromSelector;
+            if (notify) {
+              if (job.status === "done") toast(`Hoàn tất: ${job.title}`, "ok");
+              else if (job.status === "cancelled") toast(`Đã hủy: ${job.title}`, "warn");
+              else toast(`Lỗi: ${job.error || job.title}`, "error");
+              if (opts.onDone) opts.onDone(job);
+            }
+            if (job.status === "done" && sawActive && !opts.keepOpen) {
+              state.consoleHideTimer = setTimeout(() => {
+                if (state.activeJobId === jobId) $("console-drawer").classList.add("hidden");
+              }, 1800);
+            }
+            await refreshJobSelector();
+            if (notify && state.jobPollSeq === seq) {
+              await refreshCurrentTab(true);
+            }
           }
-          await refreshCurrentTab(true);
         }
       } catch {
-        clearInterval(state.jobPollTimer);
+        stopPolling();
       }
     };
-    poll();
+    state.activeJobPoll = poll;
     state.jobPollTimer = setInterval(poll, 700);
+    poll();
   }
 
   // --- Data Loader ---

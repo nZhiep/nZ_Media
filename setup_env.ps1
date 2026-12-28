@@ -12,7 +12,8 @@
 param(
     [ValidateSet("nzm", "legacy-cuda", "legacy-cpu", "cuda", "cpu")]
     [string]$Mode = "nzm",
-    [string]$VenvDir = "$PSScriptRoot\.venv"
+    [string]$VenvDir = "$PSScriptRoot\.venv",
+    [switch]$SkipSharedRuntime
 )
 
 $ErrorActionPreference = "Stop"
@@ -92,10 +93,18 @@ $uniqueAppPkgs = $allAppPkgs | Select-Object -Unique
 Write-Host "=== Cai goi cho cac app trong nZ_Media ==="
 Install-Pkgs -Packages $uniqueAppPkgs
 
+if (-not $SkipSharedRuntime) {
+    Write-Host "=== Cai runtime AI khong-CUDA dung chung (shared\ort_dml & shared\tts_deps) ==="
+    & $py "$PSScriptRoot\tools\install_ai_runtime.py"
+    if ($LASTEXITCODE -ne 0) { throw "Cai shared\ort_dml / shared\tts_deps that bai." }
+}
+
 Write-Host ""
 Write-Host "Hoan tat! Python: $py (mode=$Mode)"
-Write-Host "Cac thanh phan AI khong-CUDA dung chung:"
-Write-Host "  - shared\ort_dml\   (onnxruntime-directml 1.24.4, ~71 MB)"
-Write-Host "  - shared\tts_deps\  (sea_g2p, tokenizers, vieneu_utils, kaldi_native_fbank, voices JSON, ~78 MB)"
-Write-Host "  - Tai runtime & model ASR: dist\nzm.exe models download whisper-runtime silero-vad small-q5"
+Write-Host "Cac buoc tai model AI tuy chon tren may moi:"
+Write-Host "  - ASR / VAD:            .\dist\nzm.exe models download whisper-runtime silero-vad small-q5"
+Write-Host "  - Tach giong DirectML:  `"$py`" tools\separate_dml.py --download-model"
+Write-Host "  - Phan loai DirectML:   `"$py`" tools\classify_dml.py --download-model"
+Write-Host "  - VieNeu-TTS ONNX:      `"$py`" tools\install_ai_runtime.py --download-tts-models"
+Write-Host "  - Kiem tra suc khoe:    .\bin\nzm-sys.bat doctor"
 Write-Host "  - Neu can quay lai nhanh cu, dat env tuong ung =legacy (vd NZ_CAPTION_ASR=legacy, NZ_TTS_BACKEND=legacy)."
