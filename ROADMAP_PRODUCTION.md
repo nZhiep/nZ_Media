@@ -1,0 +1,181 @@
+# nZ_Media — Lộ trình Phát triển Giai đoạn Sản xuất (`NZM 0.2 → 1.0`)
+
+**Bản 0.1 · 28/12/2026** · Mốc nền: commit `6b6fd2c` (`cargo test`: 320 đạt / 0 lỗi / 1 bỏ qua · Python: 374 đạt / 0 lỗi · Doctor: `16/16` · dựng lại runtime AI sạch từ PyPI đã kiểm chứng trong thư mục tạm).
+
+Tài liệu thiết kế kỹ thuật chi tiết: [PRODUCTION_DESIGN.md](PRODUCTION_DESIGN.md).
+Kho theo dõi công việc đồng bộ: `kho_nZ_SQL/du-lieu/muc_tieu/chang-5..7` và `kho_nZ_SQL/du-lieu/viec/{r0..r3,q0..q3}`.
+
+---
+
+## 1. Tổng quan tiến trình
+
+| Phiên bản | Ưu tiên | Trọng tâm | Mã mốc | Trạng thái | Phụ thuộc | Cổng hoàn thành (Exit Gate) |
+|---|---|---|---|---|---|---|
+| **NZM 0.2** | **P0** | Quản lý tài nguyên, kiểm thử tải dài & đóng gói | `R0–R3` | ⚪ Chưa bắt đầu | Nền `6b6fd2c` | Đạt đủ 6 kịch bản `stress_suite.py` + cài sạch trên Windows trắng |
+| **NZM 0.3** | **P1** | `*.nzmproject` dùng chung & Production Queue bền vững | `Q0–Q3` | ⚪ Chưa bắt đầu | `R1` | Sửa 1 câu chỉ dựng lại phần liên quan; mất điện/tắt ngang khôi phục đúng bước |
+| **NZM 0.4** | **P1** | Nâng cấp AI tiếng Việt (ASR, TTS, VisionAI) | `V0–V3` | ⚪ Chưa bắt đầu | `Q0` | Báo cáo WER 5 clip chuẩn, thư viện giọng nhân vật & QA phụ đề tự động |
+| **NZM 0.5** | **P2** | NZM MCP Server (12 tool) & kết nối `nZ SQL 2` | `C0–C3` | ⚪ Chưa bắt đầu | `Q2`, `V2` | AI điều phối trọn 1 tập mẫu từ `nZ SQL 2` → MP4 qua MCP |
+| **NZM 0.6** | **P2** | Animation Engine nâng cao (IK, Camera, Continuity) | `E0–E3` | ⚪ Chưa bắt đầu | `Q1`, `A0–A9` | Dùng lại thư viện nhân vật/động tác, 2-bone IK sạch, Incremental Render tự động |
+| **NZM 0.7** | **P3** | Studio dựng phim trực quan | `S0–S2` | ⚪ Chưa bắt đầu | `Q1`, `E3` | Chỉnh phụ đề/giọng/cảnh trên timeline nối thẳng `*.nzmproject` |
+| **NZM 1.0** | **GA** | Dây chuyền sản xuất nội dung tự động hoàn chỉnh | `GA` | ⚪ Chưa bắt đầu | `0.2–0.7` | Chạy hàng loạt qua đêm ổn định từ kịch bản → QA → MP4 |
+
+> [!TIP]
+> **Thứ tự bắt đầu khuyến nghị (theo đề xuất Codex):** làm trọn bộ ba **`R0 → R1 → R2` (0.2)** rồi **`Q0 → Q1 → Q2 → Q3` (0.3)** trước khi mở rộng sang AI (`0.4`), MCP (`0.5`) và Animation (`0.6`).
+
+## 2. Quan hệ với các lộ trình cũ
+
+- **[ROADMAP_AI_ENGINE.md](ROADMAP_AI_ENGINE.md):** M0–M5 đã hoàn tất lõi Zero-CUDA; phần **M6 (đóng gói & thử trên máy sạch)** gộp vào **`R3`**, phần **baseline WER 5 clip** gộp vào **`V0`**.
+- **[ROADMAP_V2.md](ROADMAP_V2.md):** phần **tối ưu RAM audio dài (`a-audio-ram`)** gộp vào **`R2`**, phần **nghiệm thu RTX 4060 (`gpu-9-nghiem-thu-rtx`)** gộp vào **`R3`**.
+- **[ROADMAP_ANIMATION.md](ROADMAP_ANIMATION.md):** bản thử A0–A9 giữ nguyên làm nền cho **`E0–E3`**; việc **chấm mù khẩu hình A5** thực hiện song song trước hoặc trong **`0.6`**.
+
+---
+
+## 3. Chi tiết từng phiên bản
+
+### NZM 0.2 · Quản lý tài nguyên, kiểm thử tải dài & đóng gói (P0)
+
+#### `R0` · Resource Telemetry & Ngân sách tài nguyên
+- **Phạm vi:** `shared_code/nz_media_sdk/resources.py`, `manager/media_manager/resources.py`, `manager/media_manager/server.py`, `manager/media_manager/runtime.py` (Doctor).
+- **Công việc:**
+  - [ ] Thu thập RAM, CPU, ổ đĩa (Win32/`shutil`) và GPU/VRAM (DXGI `nzm gpu-info` + Windows PDH / dedicated VRAM usage, 0% CUDA).
+  - [ ] Định nghĩa cấu hình ngân sách mặc định cho RTX 5060 (~7,9 GB VRAM) và co giãn 4–16 GB.
+  - [ ] Thêm endpoint `GET /api/resources` và tóm tắt tài nguyên trong Doctor + header UI `manager/`.
+- **Đạt khi:** trả JSON chính xác trên Windows, unit test mô phỏng ngưỡng vàng/đỏ pass, overhead < 1% CPU.
+
+#### `R1` · Resource Governor, Idle Model Eviction & Watchdog
+- **Phạm vi:** `manager/media_manager/resources.py`, `manager/media_manager/jobs.py`, `shared_code/nZ_VisionAI/nzvision/server.py`, `tools/{separate_dml,classify_dml,tts_dml}.py`.
+- **Công việc:**
+  - [ ] Cài đặt cấp phát slot (`gpu_heavy=1`, `gpu_light<=2`, `cpu_worker`) chống tranh chấp giữa VisionAI, MDX-Net, TTS và render 4K.
+  - [ ] Tự giải phóng model rảnh (`idle_unload_s`) cho `nZ_VisionAI` và các worker ONNX (tương tự cơ chế hiện có của `tts_dml.py --serve-stdio`).
+  - [ ] Hỗ trợ tự lùi CPU có kiểm soát khi vượt ngưỡng đỏ **chỉ với `backend=auto`** (giữ lỗi rõ khi ép `--backend gpu`).
+  - [ ] Watchdog phát hiện tiến trình treo (không heartbeat) và dọn sạch cây tiến trình con.
+- **Đạt khi:** test đồng thời 3 tác vụ nặng xếp hàng đúng slot, model rảnh tự xả VRAM, tiến trình treo giả lập bị thu hồi sạch không để lại zombie PID.
+
+#### `R2` · Bộ kiểm thử tải dài (`tools/stress_suite.py`) & tối ưu RAM audio dài
+- **Phạm vi:** `tools/stress_suite.py`, `crates/nz_audio/` (liên kết `kho_nZ_SQL/du-lieu/viec/a-audio-ram.md`).
+- **Công việc:**
+  - [ ] Tối ưu đỉnh RAM trong `nz_audio` (loại bỏ `clone` thừa khi xử lý file dài).
+  - [ ] Triển khai đủ 6 kịch bản: (1) video 1080p 60 phút, (2) video 4K 15 phút, (3) TTS 1.000 câu, (4) render 100 video liên tiếp, (5) chạy đồng thời 3 ứng dụng, (6) tắt đột ngột giữa chừng.
+  - [ ] Xuất báo cáo JSON/Markdown tự động ghi CPU, GPU, RAM/VRAM đỉnh, độ lệch A/V và rò rỉ handle.
+- **Đạt khi:** 6/6 kịch bản có số đo thật trên RTX 5060 đạt ngưỡng thiết kế tại [PRODUCTION_DESIGN.md](PRODUCTION_DESIGN.md#21-resource-manager-p0--nzm-02).
+
+#### `R3` · Nghiệm thu máy Windows trắng & đóng gói phát hành *(gộp M6 + `gpu-9-nghiem-thu-rtx`)*
+- **Phạm vi:** `setup_env.ps1`, `tools/install_ai_runtime.py`, `README.md`, gói phát hành Windows x64.
+- **Công việc:**
+  - [ ] Clone đúng commit trên máy Windows trắng hoàn toàn (không mượn thư mục từ máy dev), chạy theo `README.md`, chạy `doctor` + suy luận mẫu `transcribe`/`separate`/`classify`/`tts`.
+  - [ ] Nghiệm thu thêm trên **RTX 4060** nếu sẵn máy (`gpu-9-nghiem-thu-rtx`).
+  - [ ] Đóng gói bản cài gọn Zero-CUDA, ghi SHA-256 của binary và danh sách model tùy chọn.
+- **Đạt khi:** cài mới từ Git thành công 100%, Doctor `0` lỗi và xuất được 1 MP4 mẫu trên máy trắng.
+
+---
+
+### NZM 0.3 · `*.nzmproject` dùng chung & Production Queue (P1)
+
+#### `Q0` · Đặc tả & SDK `*.nzmproject`
+- **Phạm vi:** `shared_code/nz_media_sdk/project.py`, `shared_code/nz_media_sdk/handoff.py`, `manager/tests/test_project_sdk.py`.
+- **Công việc:**
+  - [ ] Dựng khung thư mục chuẩn (`project.json`, `script/`, `characters/`, `scenes/`, `assets/`, `subtitles/`, `voices/`, `timeline/`, `renders/`, `cache/`, `history/`).
+  - [ ] Ghi file nguyên tử (`.tmp` → `os.replace`), lockfile nhẹ có PID, hỗ trợ đường dẫn tiếng Việt và khoảng trắng, tự nâng cấp schema (`schema_version: 1`).
+  - [ ] Mở rộng `handoff.py` thêm `--project <path.nzmproject>` tương thích ngược cờ cũ.
+- **Đạt khi:** unit test đa luồng ghi/đọc, lock và đường dẫn có dấu pass 100%.
+
+#### `Q1` · Đồ thị phụ thuộc (`dirty graph`) & adapter 5 ứng dụng
+- **Phạm vi:** `shared_code/nz_media_sdk/project.py`, `apps/nZ_{VideoDownloader,CaptionVideo,TranslateVideo,vi_tts,ComicVideoEditor}/`, `tools/impact_a7.py`.
+- **Công việc:**
+  - [ ] Triển khai tính `hash` & lan truyền bẩn `dst_text → voice_file → viseme_file → part_output → final_mp4`.
+  - [ ] Adapter nhập/xuất tương thích ngược cho `.nztv`, `.nzcap`, `.nzcomic`, `vi_tts`, `nzdl`.
+  - [ ] Nối `dirty graph` vào dựng lại từng `part` (A8) để không phải dựng lại cả tập.
+- **Đạt khi:** sửa 1 câu phụ đề trong dự án nhiều cảnh → chỉ 1 câu TTS và đúng 1 `part` được đánh dấu bẩn và dựng lại; các phần khác giữ nguyên hash.
+
+#### `Q2` · Production Queue bền vững (SQLite WAL)
+- **Phạm vi:** `manager/media_manager/queue.py`, `manager/media_manager/server.py`, `manager/tests/test_production_queue.py`.
+- **Công việc:**
+  - [ ] Lưu bảng `jobs`, `job_steps`, `job_events` vào `data/_system/queue.sqlite` (chế độ WAL).
+  - [ ] Cài đặt DAG bước, skip-if-valid theo `input_hash`, retry backoff, ưu tiên (`1–5`), pause/resume, ETA động.
+  - [ ] Tự động phát hiện job `running` bị đứt khi Manager khởi động lại → chuyển `interrupted` → kiểm chứng/dọn file dở → `resume` đúng bước.
+- **Đạt khi:** tắt đột ngột tiến trình test giữa bước 3/6 → mở lại Manager khôi phục đúng bước 3 và bỏ qua bước 1–2 đã hợp lệ.
+
+#### `Q3` · Giao diện dây chuyền sản xuất & kiểm thử chạy lô
+- **Phạm vi:** `manager/media_manager/ui/{index.html,style.css,app.js}`.
+- **Công việc:**
+  - [ ] Bổ sung giao diện bảng hàng đợi (Tập / Tiến độ / Bước / Chờ tài nguyên / ETA / Trạng thái / nút Tạm dừng · Tiếp tục · Thử lại · Hủy).
+  - [ ] Gắn hiển thị trạng thái `waiting_resource`, `paused`, `interrupted`, `cancelled`.
+  - [ ] Chạy thử lô 5 tập mẫu đầu-cuối (kể cả 1 tập lỗi giả và 1 lần tắt Manager giữa chừng).
+- **Đạt khi:** giao lô qua giao diện chạy trọn, thao tác Pause/Resume/Retry/Cancel hoạt động mượt và lưu bền qua F5/restart.
+
+---
+
+### NZM 0.4 · Nâng cấp AI tiếng Việt (P1)
+
+#### `V0` · ASR tiếng Việt & đối chiếu WER *(gộp baseline 5 clip của M0)*
+- [ ] Chuẩn bị 5 clip đo chuẩn ngoài Git (có bản chép tay) để đo WER của `small-q5` vs `large-v3-turbo-q5` vs `legacy`.
+- [ ] Nạp từ điển tên riêng từ `*.nzmproject` (`glossary`) vào `--prompt`/`--hotwords`.
+- [ ] Tự gắn cờ câu độ tin cậy thấp (`avg_logprob`, `no_speech_prob`, `compression_ratio`) và nhận dạng lại bằng `large-v3-turbo-q5`.
+- **Đạt khi:** có bảng số đo WER/RTF thật và tỷ lệ sai tên riêng giảm rõ trên bộ mẫu.
+
+#### `V1` · Diarization & căn chỉnh lời thoại theo kịch bản gốc
+- [ ] Gắn nhãn người nói (`SPK_0`, `SPK_1`...) trên ONNX/DirectML (0% PyTorch).
+- [ ] Căn chỉnh lời thoại tự động theo kịch bản có sẵn trong `*.nzmproject/script/`.
+- **Đạt khi:** phim hội thoại 2 người gán đúng lượt và mốc thời gian ổn định.
+
+#### `V2` · TTS tiếng Việt nâng cao
+- [ ] Thư viện giọng nhân vật gắn `*.nzmproject/characters/` giữ nhất quán xuyên tập.
+- [ ] Bảng nhớ cách phát âm tên riêng trước `sea_g2p`.
+- [ ] Điều khiển cảm xúc/ngắt nghỉ theo câu (nối A9) và tự căn thời lượng trong biên tự nhiên (`0.90×–1.18×`).
+- **Đạt khi:** 10 câu tên riêng/đa cảm xúc đọc đúng, không vỡ âm, có cảnh báo khi tràn khung.
+
+#### `V3` · VisionAI sản xuất & QA tự động
+- [ ] Nhận diện nhân vật xuyên cảnh và phát hiện người đang nói.
+- [ ] Phân tích bố cục khung truyện tranh (thứ tự panel/bong bóng) và gợi ý chuyển động camera.
+- [ ] Kiểm tra phụ đề bị che hoặc vượt khung hình an toàn (xuất báo cáo QA JSON).
+- **Đạt khi:** bắt đúng các lỗi phụ đề tràn/che cố ý trên bộ mẫu QA.
+
+---
+
+### NZM 0.5 · NZM MCP Server & kết nối `nZ SQL 2` (P2)
+
+#### `C0` · Khung MCP Server hợp nhất
+- [ ] Xây `manager/media_manager/mcp_server.py` + `bin/nzm-mcp.bat` (stdio, khóa quyền đường dẫn, kết nối `Resource Manager` & `Production Queue`).
+#### `C1` · 6 công cụ lõi
+- [ ] `nzm_project`, `nzm_assets`, `nzm_transcribe`, `nzm_translate`, `nzm_tts`, `nzm_queue`.
+#### `C2` · 6 công cụ hoạt hình & kiểm chứng
+- [ ] `nzm_character`, `nzm_animation`, `nzm_timeline`, `nzm_preview`, `nzm_render`, `nzm_quality_check`.
+#### `C3` · Cầu nối hai chiều `nZ SQL 2 ↔ nZ Media`
+- [ ] AI đọc nhân vật/kịch bản/quy tắc từ `nZ SQL 2` → tạo `*.nzmproject` → chạy dây chuyền qua `nzm_queue` → ghi ngược trạng thái & thành phẩm vào `nZ SQL 2`.
+- **Đạt khi:** hoàn thành 1 tập mẫu end-to-end chỉ qua gọi MCP mà không lỗi khóa/tài nguyên.
+
+---
+
+### NZM 0.6 · NZM Animation Engine nâng cao (P2)
+
+#### `E0` · Thư viện cấp hệ thống & dự án
+- [ ] Chuẩn hóa manifest và bộ tìm kiếm cho **Character Library**, **Motion Library** và **Scene Template**.
+#### `E1` · Inverse Kinematics (2-bone IK) & địa hình
+- [ ] Mở rộng `crates/nz_animation/src/skeleton.rs` hỗ trợ giải 2-bone IK tay/chân và khóa 2 chân trụ cơ bản.
+#### `E2` · Camera Director & Continuity Check
+- [ ] Tự sinh chuyển động camera theo lượt thoại/cảm xúc và kiểm tra nhất quán hướng nhìn, vị trí, ánh sáng, biểu cảm giữa các cảnh.
+#### `E3` · Incremental Render tự động & chấm mù A5
+- [ ] Nối `dirty graph` của `*.nzmproject` vào `parts` (A8), đo thời gian dựng lại khi chỉ sửa 1 cảnh.
+- [ ] Hoàn tất phiếu chấm mù khẩu hình A5 (đang chờ từ `ROADMAP_ANIMATION.md`).
+
+---
+
+### NZM 0.7 · Studio dựng phim trực quan (P3) & NZM 1.0 (GA)
+
+#### `S0` · Khung Studio timeline trong `manager/`
+- [ ] Giao diện xem trước khung hình, thanh thời gian đa track (hình, giọng, phụ đề, camera) và bảng thuộc tính.
+#### `S1` · Chỉnh sửa trực quan nối thẳng `*.nzmproject`
+- [ ] Sửa phụ đề/giọng/thời lượng/cảnh trên UI tự cập nhật `dirty graph` và cho xem trước nhanh.
+#### `S2` · Bảng duyệt QA trước khi xuất MP4
+- [ ] Hiển thị cảnh báo phụ đề, lệch A/V, continuity check và so sánh trước/sau.
+#### `GA` · `NZM 1.0` — Dây chuyền sản xuất tự động hoàn chỉnh
+- [ ] Chạy thử nghiệm thực tế một mùa/lô tập phim qua đêm từ kịch bản `nZ SQL 2` → MP4 thành phẩm, đạt tiêu chuẩn ổn định của `0.2`, kèm tài liệu vận hành & khôi phục sự cố.
+
+---
+
+## 4. Quy ước theo dõi tiến độ
+
+- Chỉ đánh dấu `[x]` khi có unit test hoặc số đo thực tế tái lập được.
+- Mọi kết quả đo phải ghi kèm: commit hash, cấu hình máy (CPU/GPU/VRAM), lệnh chạy và số liệu thật.
+- Tách bạch rõ **đã đo thực tế**, **giả thuyết/mục tiêu**, và **chưa kiểm chứng**.
+- Đồng bộ `trang_thai` trong `kho_nZ_SQL/du-lieu/{muc_tieu,viec}/` đúng theo enum của [luat.json](kho_nZ_SQL/luat.json).

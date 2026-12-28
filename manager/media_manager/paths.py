@@ -98,6 +98,8 @@ def doc_files() -> dict[str, tuple[str, Path]]:
     return {
         "readme": ("README.md", ROOT_DIR / "README.md"),
         "guide": ("GUIDE.md", ROOT_DIR / "GUIDE.md"),
+        "prod_design": ("PRODUCTION_DESIGN.md", ROOT_DIR / "PRODUCTION_DESIGN.md"),
+        "roadmap_prod": ("ROADMAP_PRODUCTION.md", ROOT_DIR / "ROADMAP_PRODUCTION.md"),
         "ai_design": ("AI_ENGINE_DESIGN.md", ROOT_DIR / "AI_ENGINE_DESIGN.md"),
         "roadmap_ai": ("ROADMAP_AI_ENGINE.md", ROOT_DIR / "ROADMAP_AI_ENGINE.md"),
         "animation_design": ("ANIMATION_DESIGN.md", ROOT_DIR / "ANIMATION_DESIGN.md"),

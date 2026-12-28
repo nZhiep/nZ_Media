@@ -66,6 +66,8 @@ Sau khi build, có thể đặt biến môi trường `NZM_EXE=D:\nZ_Media\targe
 - [ROADMAP_ANIMATION.md](ROADMAP_ANIMATION.md) — Lộ trình và kết quả kiểm thử hoạt hình 2D.
 - [AI_ENGINE_DESIGN.md](AI_ENGINE_DESIGN.md) — Thiết kế engine AI không-CUDA (`nzm-ai`: Vulkan + DirectML thay PyTorch CUDA).
 - [ROADMAP_AI_ENGINE.md](ROADMAP_AI_ENGINE.md) — Lộ trình và tiêu chí nghiệm thu chuyển đổi AI (`M0–M6`).
+- [PRODUCTION_DESIGN.md](PRODUCTION_DESIGN.md) — Thiết kế kiến trúc giai đoạn sản xuất tự động (`NZM 0.2 → 1.0`: Resource Manager, `*.nzmproject`, Production Queue, AI tiếng Việt, MCP Server, Animation nâng cao, Studio).
+- [ROADMAP_PRODUCTION.md](ROADMAP_PRODUCTION.md) — Lộ trình triển khai & tiêu chí nghiệm thu giai đoạn `NZM 0.2 → 1.0` (`R0–R3`, `Q0–Q3`, `V0–V3`, `C0–C3`, `E0–E3`, `S0–S2`).
 
 ## Dung lượng thực tế
 

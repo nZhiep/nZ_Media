@@ -964,6 +964,8 @@
   function renderDocs() {
     setHeader("Tài liệu nZ Media", "Xem trực tiếp các tài liệu kiến trúc, hướng dẫn và lộ trình ngay trong ứng dụng.");
     const tabs = [
+      ["roadmap_prod", "Lộ trình Sản xuất (0.2–1.0)"],
+      ["prod_design", "Thiết kế Sản xuất"],
       ["roadmap_ai", "Lộ trình AI (M0–M6)"],
       ["ai_design", "Thiết kế AI Engine"],
       ["readme", "README"],
