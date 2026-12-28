@@ -1,0 +1,67 @@
+[
+  {
+    "id": "c01",
+    "actor_id": "soi0",
+    "speaker": "Sói Xám",
+    "start": 1.2,
+    "speech_end": 4.9,
+    "speech_dur": 3.6998,
+    "file_end": 4.8998,
+    "viseme_count": 19,
+    "wav": "audio/part2/c01.wav",
+    "visemes": "audio/part2/c01.json",
+    "text": "Chào cô bé quàng khăn đỏ! Cháu mang giỏ gì thơm thế, đi đâu một mình vậy?"
+  },
+  {
+    "id": "c02",
+    "actor_id": "khan_do0",
+    "speaker": "Khăn Đỏ",
+    "start": 5.32,
+    "speech_end": 8.661,
+    "speech_dur": 3.3411,
+    "file_end": 8.6611,
+    "viseme_count": 22,
+    "wav": "audio/part2/c02.wav",
+    "visemes": "audio/part2/c02.json",
+    "text": "Cháu mang bánh táo sang biếu Bà Ngoại ở ngôi nhà gỗ dưới gốc sồi cuối đường ạ!"
+  },
+  {
+    "id": "c03",
+    "actor_id": "soi0",
+    "speaker": "Sói Xám",
+    "start": 9.081,
+    "speech_end": 13.565,
+    "speech_dur": 4.484,
+    "file_end": 13.565,
+    "viseme_count": 22,
+    "wav": "audio/part2/c03.wav",
+    "visemes": "audio/part2/c03.json",
+    "text": "Ồ, bên đồi kia có bao nhiêu hoa cúc vàng đẹp lắm, cháu hái tặng Bà một bó đi!"
+  },
+  {
+    "id": "c04",
+    "actor_id": "khan_do1",
+    "speaker": "Khăn Đỏ",
+    "start": 17.1,
+    "speech_end": 20.207,
+    "speech_dur": 3.1073,
+    "file_end": 20.207,
+    "viseme_count": 19,
+    "wav": "audio/part2/c04.wav",
+    "visemes": "audio/part2/c04.json",
+    "text": "Oa, đồi hoa rực rỡ quá! Mình hái nhanh một bó nhỏ chắc không muộn đâu!"
+  },
+  {
+    "id": "c05",
+    "actor_id": "soi_xa",
+    "speaker": "Sói Xám",
+    "start": 23.2,
+    "speech_end": 26.707,
+    "speech_dur": 3.5071,
+    "file_end": 29.9,
+    "viseme_count": 16,
+    "wav": "audio/part2/c05.wav",
+    "visemes": "audio/part2/c05.json",
+    "text": "Hì hì, cứ mải hái hoa đi nhé, ta chạy đường tắt đến nhà Bà trước đây!"
+  }
+]

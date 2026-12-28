@@ -1,0 +1,54 @@
+# Rust / build / binaries
+/target/
+/out/
+/dist/
+.nzm-cache/
+
+# AI models, sidecars & shared runtime binaries
+/models/
+/NZM-AI/
+/tools/bench_ai_corpus/
+/shared/tts_deps/
+/shared/ort_dml/
+/shared/py312/
+
+# Python virtualenvs & caches
+/.venv/
+/apps/*/.venv/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# User data, app outputs, logs & local caches (DO NOT COMMIT)
+/data/
+/apps/*/data/
+/apps/*/output/
+/apps/*/cache/
+/apps/*/out/
+/apps/*/build/
+/apps/*/dist/
+*.log
+*.nztv
+*.tmp
+*.bak
+
+# Unrelated local vault & SQL2 runtime indexes
+/Roket_Puzzle2_3D/
+**/.nzk/
+**/.thung-rac/
+
+# Secrets / credentials / OS clutter
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+cookies.txt
+*.cookies
+Thumbs.db
+.DS_Store
+desktop.ini

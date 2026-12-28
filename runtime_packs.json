@@ -1,0 +1,112 @@
+{
+  "packs": {
+    "py-core": {
+      "id": "py-core",
+      "name": "Python 3.12 Shared Core",
+      "kind": "python-env",
+      "description": "Môi trường Python 3.12 dùng chung cho các app trong nZ_Media",
+      "size_hint_mb": 120,
+      "packages": [],
+      "python_version": "3.12"
+    },
+    "nzm-ai-core": {
+      "id": "nzm-ai-core",
+      "name": "nZ_Media Zero-CUDA AI Core (Default)",
+      "kind": "python-packages",
+      "description": "Bộ thư viện âm thanh/suy luận mặc định không cần PyTorch/CUDA (dùng chung với shared/ort_dml + shared/tts_deps + NZM-AI/whisper)",
+      "size_hint_mb": 210,
+      "packages": [
+        "numpy>=1.26",
+        "scipy>=1.11",
+        "soundfile>=0.12",
+        "soxr>=0.3",
+        "lameenc>=1.7",
+        "av>=12",
+        "imageio-ffmpeg>=0.6",
+        "librosa>=0.10"
+      ],
+      "probe_modules": ["numpy", "scipy", "soundfile", "soxr", "lameenc", "av", "imageio_ffmpeg", "librosa"]
+    },
+    "ai-torch-cu128": {
+      "id": "ai-torch-cu128",
+      "name": "Legacy AI GPU Pack (PyTorch CUDA 12.8 + cuDNN)",
+      "kind": "python-gpu",
+      "legacy_optional": true,
+      "description": "[Tùy chọn quay lại nhánh legacy] PyTorch + TorchAudio CUDA 12.8 + NVIDIA cuBLAS/cuDNN (RTX 40/50)",
+      "size_hint_mb": 4800,
+      "index_url": "https://download.pytorch.org/whl/cu128",
+      "packages": ["torch==2.8.0", "torchaudio==2.8.0"],
+      "extra_pypi_packages": ["nvidia-cublas-cu12", "nvidia-cudnn-cu12==9.10.2.21"],
+      "probe_modules": ["torch", "torchaudio"],
+      "requires_cuda_check": true,
+      "min_driver": "570.0"
+    },
+    "ai-torch-cpu": {
+      "id": "ai-torch-cpu",
+      "name": "Legacy AI CPU Pack (PyTorch CPU)",
+      "kind": "python-packages",
+      "legacy_optional": true,
+      "description": "[Tùy chọn quay lại nhánh legacy] PyTorch + TorchAudio bản CPU",
+      "size_hint_mb": 450,
+      "index_url": "https://download.pytorch.org/whl/cpu",
+      "packages": ["torch==2.8.0", "torchaudio==2.8.0"],
+      "probe_modules": ["torch", "torchaudio"]
+    },
+    "ai-nlp": {
+      "id": "ai-nlp",
+      "name": "Legacy Transformers & Scientific Core",
+      "kind": "python-packages",
+      "legacy_optional": true,
+      "description": "[Tùy chọn quay lại nhánh legacy] transformers, safetensors cho nhánh AST cũ",
+      "size_hint_mb": 320,
+      "packages": ["transformers>=5", "safetensors", "numpy", "scipy"],
+      "probe_modules": ["transformers", "safetensors", "numpy", "scipy"]
+    },
+    "media-kit": {
+      "id": "media-kit",
+      "name": "Media & Audio Toolkit",
+      "kind": "python-packages",
+      "description": "imageio-ffmpeg, PyAV, soundfile, librosa, lameenc, miniaudio",
+      "size_hint_mb": 180,
+      "packages": ["imageio-ffmpeg>=0.6", "av", "soundfile", "librosa", "lameenc", "miniaudio"],
+      "probe_modules": ["imageio_ffmpeg", "av", "soundfile", "librosa", "lameenc", "miniaudio"]
+    },
+    "ui-pyside6": {
+      "id": "ui-pyside6",
+      "name": "Desktop UI Toolkit (PySide6 / Qt6)",
+      "kind": "python-packages",
+      "description": "Bộ giao diện desktop Qt6",
+      "size_hint_mb": 360,
+      "packages": ["PySide6>=6.10"],
+      "probe_modules": ["PySide6"]
+    },
+    "mcp-sdk": {
+      "id": "mcp-sdk",
+      "name": "MCP Server SDK (Python)",
+      "kind": "python-packages",
+      "description": "Thư viện Model Context Protocol (dùng cho MCP doc-viet trong nZ_vi_tts)",
+      "size_hint_mb": 20,
+      "packages": ["mcp"],
+      "probe_modules": ["mcp"]
+    }
+  },
+  "app_packages": {
+    "nZ_ComicVideoEditor": ["rapidocr>=3.0", "winocr>=0.0.15", "pillow>=10.0"],
+    "nZ_CaptionVideo": [],
+    "nZ_TranslateVideo": ["rapidocr>=3.0", "pillow>=10.0"],
+    "nZ_vi_tts": [],
+    "nZ_VideoDownloader": ["yt-dlp>=2025.1.1", "httpx>=0.27.0", "mutagen>=1.47.0"],
+    "nZ_VisionAI": ["pillow>=10.0"]
+  },
+  "legacy_app_packages": {
+    "nZ_ComicVideoEditor": ["faster-whisper>=1.2.1", "ctranslate2>=4.9"],
+    "nZ_CaptionVideo": ["faster-whisper>=1.2.1", "ctranslate2>=4.9", "demucs>=4.1"],
+    "nZ_vi_tts": ["vieneu"]
+  },
+  "local_extras": {
+    "ort_dml": "shared/ort_dml (onnxruntime-directml 1.24.4, ~71 MB)",
+    "tts_deps": "shared/tts_deps (sea_g2p, tokenizers, vieneu_utils, kaldi_native_fbank, vieneu/assets/*.json, ~78 MB, 0% PyTorch)",
+    "whisper_runtime": "NZM-AI/whisper (whisper.cpp b5907, ~8.74 MB, cài qua `dist\\nzm.exe models download whisper-runtime`)",
+    "vision_ai": "shared_code/nZ_VisionAI (độc lập trong nZ_Media)"
+  }
+}

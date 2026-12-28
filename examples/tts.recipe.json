@@ -1,0 +1,9 @@
+{
+  "name": "Mẫu TTS mai_anh: cắt lặng + polish + ghi file",
+  "input": "giong.mp3",
+  "pipeline": [
+    { "op": "audio_trim_silence", "max_gap_ms": 300 },
+    { "op": "audio_voice_polish", "trim_silence": false }
+  ],
+  "output": "../out/tts_recipe.wav"
+}

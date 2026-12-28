@@ -1,0 +1,47 @@
+{
+  "video": {
+    "width": 640,
+    "height": 568,
+    "fps": 30,
+    "video_bitrate_kbps": 3000
+  },
+  "scenes": [
+    {
+      "image": "../meadow.png",
+      "duration": 41.5
+    }
+  ],
+  "audio": {
+    "voice": "panel.wav"
+  },
+  "animation": {
+    "version": 1,
+    "seed": 17,
+    "actors": [
+      {
+        "id": "bong",
+        "start": 0,
+        "end": 41.5,
+        "path": [
+          [
+            0,
+            298,
+            859
+          ]
+        ],
+        "scale": 2.08,
+        "blink": {
+          "mode": "auto"
+        },
+        "lip_sync": {
+          "start": 0,
+          "end": 41.5,
+          "mode": "adaptive",
+          "visemes": "marks.json"
+        },
+        "rig": "bong.json"
+      }
+    ]
+  },
+  "output": "../../../out/doi-chieu-a5.mp4"
+}

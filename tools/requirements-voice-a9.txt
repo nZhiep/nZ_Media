@@ -1,0 +1,5 @@
+numpy==2.5.5
+miniaudio==1.73
+pyworld==0.3.5
+setuptools==80.10.2
+pyinstaller==6.22.3

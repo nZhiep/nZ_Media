@@ -1,0 +1,70 @@
+{
+  "id": "translate_video",
+  "name": "nZ TranslateVideo",
+  "tagline": "Dịch video tiếng Trung sang tiếng Việt: phụ đề + giọng đọc Việt + che chữ Trung thừa",
+  "description": "Tách nhạc nền MDX-Net DirectML, nhận dạng lời nói tiếng Trung (nzm transcribe), dịch Trung→Việt bằng Qwen3-VL local (nZ VisionAI), đọc tiếng Việt (VieNeu-TTS ONNX DirectML/CPU), quét chữ Trung cứng bằng OCR rồi che lại và dựng video cuối bằng nzm (D3D11) hoặc FFmpeg.",
+  "zero_cuda": true,
+  "probe_imports": ["PySide6", "PIL", "rapidocr"],
+  "ai_env_keys": ["NZTV_SEPARATE", "NZTV_TTS_BACKEND"],
+  "category": "Video & AI",
+  "version": "0.3.0",
+  "accent": "#ef4444",
+  "source_dir": "nZ_TranslateVideo",
+  "icon": "",
+  "runtime": "python",
+  "shared_packs": [
+    "py-core",
+    "media-kit",
+    "ui-pyside6",
+    "nz-vision",
+    "nz-caption",
+    "nz-tts"
+  ],
+  "app_packages": [
+    "rapidocr>=3.0",
+    "pillow>=10.0"
+  ],
+  "components": [
+    {
+      "id": "gui",
+      "label": "Ứng dụng Desktop (PySide6)",
+      "description": "Giao diện sửa lời thoại, vẽ vùng che chữ, chọn giọng và dựng video",
+      "default": true,
+      "required": true
+    },
+    {
+      "id": "cli",
+      "label": "Lệnh dòng lệnh (nztv)",
+      "description": "Tạo lệnh `nztv` trong bin/",
+      "default": true,
+      "required": false
+    },
+    {
+      "id": "nzm",
+      "label": "Dựng video bằng nzm (luồng mới)",
+      "description": "Cài kèm nZ Media (nzm) để chọn bộ dựng nzm: dựng khung + phụ đề Việt + trộn/ducking giọng đọc trên GPU một lượt, mã hóa H.264 phần cứng. Luồng FFmpeg + ASS hiện tại vẫn giữ (cho dự án có vùng che chữ, xem thử 10s). Không cài được thì app vẫn dùng luồng hiện tại",
+      "default": true,
+      "required": false,
+      "packs": ["nz-media"]
+    }
+  ],
+  "exclude_copy": [
+    ".git",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "tests",
+    "*.nztv"
+  ],
+  "data_mode": "appdata",
+  "launch": {
+    "type": "python",
+    "entry": "app.py",
+    "windowed": true
+  },
+  "cli_shim": {
+    "name": "nztv",
+    "type": "python",
+    "entry": "cli.py"
+  }
+}

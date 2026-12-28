@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "size": [
+    96,
+    76
+  ],
+  "anchor": [
+    48,
+    38
+  ],
+  "poses": {
+    "0": {
+      "image": "fly0.png",
+      "face": [
+        0,
+        0
+      ]
+    },
+    "1": {
+      "image": "fly1.png",
+      "face": [
+        0,
+        0
+      ]
+    },
+    "2": {
+      "image": "fly2.png",
+      "face": [
+        0,
+        0
+      ]
+    },
+    "3": {
+      "image": "fly3.png",
+      "face": [
+        0,
+        0
+      ]
+    }
+  },
+  "actions": {
+    "idle": {
+      "poses": [
+        "0",
+        "1",
+        "2",
+        "3"
+      ],
+      "cycle_s": 0.32
+    }
+  },
+  "eyes": {
+    "offset": [
+      0,
+      0
+    ],
+    "open": "empty.png",
+    "closed": "empty.png"
+  },
+  "mouth": {
+    "offset": [
+      0,
+      0
+    ],
+    "closed": "empty.png"
+  }
+}

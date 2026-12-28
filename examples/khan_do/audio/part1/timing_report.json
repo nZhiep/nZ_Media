@@ -1,0 +1,67 @@
+[
+  {
+    "id": "c01",
+    "actor_id": "me0",
+    "speaker": "Mẹ",
+    "start": 0.55,
+    "speech_end": 3.398,
+    "speech_dur": 2.848,
+    "file_end": 3.398,
+    "viseme_count": 17,
+    "wav": "audio/part1/c01.wav",
+    "visemes": "audio/part1/c01.json",
+    "text": "Khăn Đỏ ơi, con mang giỏ bánh táo này sang biếu Bà nhé!"
+  },
+  {
+    "id": "c02",
+    "actor_id": "me0",
+    "speaker": "Mẹ",
+    "start": 3.848,
+    "speech_end": 6.901,
+    "speech_dur": 3.0534,
+    "file_end": 6.9014,
+    "viseme_count": 14,
+    "wav": "audio/part1/c02.wav",
+    "visemes": "audio/part1/c02.json",
+    "text": "Nhớ đi thẳng đường lớn, đừng la cà vào rừng sâu nghe con!"
+  },
+  {
+    "id": "c03",
+    "actor_id": "khan_do0",
+    "speaker": "Khăn Đỏ",
+    "start": 7.401,
+    "speech_end": 9.465,
+    "speech_dur": 2.0642,
+    "file_end": 9.4652,
+    "viseme_count": 11,
+    "wav": "audio/part1/c03.wav",
+    "visemes": "audio/part1/c03.json",
+    "text": "Vâng ạ! Con đi ngay đây, con chào Mẹ ạ!"
+  },
+  {
+    "id": "c04",
+    "actor_id": "khan_do1",
+    "speaker": "Khăn Đỏ",
+    "start": 15.65,
+    "speech_end": 18.628,
+    "speech_dur": 2.9779,
+    "file_end": 18.6279,
+    "viseme_count": 11,
+    "wav": "audio/part1/c04.wav",
+    "visemes": "audio/part1/c04.json",
+    "text": "Trời hôm nay nắng đẹp quá, chim hót líu lo khắp cả khu rừng!"
+  },
+  {
+    "id": "c05",
+    "actor_id": "khan_do1",
+    "speaker": "Khăn Đỏ",
+    "start": 21.7,
+    "speech_end": 24.206,
+    "speech_dur": 2.5058,
+    "file_end": 29.9,
+    "viseme_count": 16,
+    "wav": "audio/part1/c05.wav",
+    "visemes": "audio/part1/c05.json",
+    "text": "Chắc Bà Ngoại sẽ thích bánh táo thơm phức của Mẹ lắm đây!"
+  }
+]

@@ -1,0 +1,19 @@
+1
+00:00:00,550 --> 00:00:03,398
+Mẹ: Khăn Đỏ ơi, con mang giỏ bánh táo này sang biếu Bà nhé!
+
+2
+00:00:03,848 --> 00:00:06,901
+Mẹ: Nhớ đi thẳng đường lớn, đừng la cà vào rừng sâu nghe con!
+
+3
+00:00:07,401 --> 00:00:09,465
+Khăn Đỏ: Vâng ạ! Con đi ngay đây, con chào Mẹ ạ!
+
+4
+00:00:15,650 --> 00:00:18,628
+Khăn Đỏ: Trời hôm nay nắng đẹp quá, chim hót líu lo khắp cả khu rừng!
+
+5
+00:00:21,700 --> 00:00:24,206
+Khăn Đỏ: Chắc Bà Ngoại sẽ thích bánh táo thơm phức của Mẹ lắm đây!

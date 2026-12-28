@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "duration": 10.4,
+  "output": "mix-a9.wav",
+  "actors": {
+    "bong": {
+      "voice": "nu-tre",
+      "label": "Thỏ Bông"
+    },
+    "gau": {
+      "voice": "nam-tram",
+      "label": "Gấu"
+    }
+  },
+  "lines": [
+    {
+      "actor": "bong",
+      "start": 0.35,
+      "file": "a6/say0.wav",
+      "text": "Xin chào bạn Gấu!",
+      "emotion": "vui"
+    },
+    {
+      "actor": "gau",
+      "start": 1.57,
+      "file": "a6/say1.wav",
+      "text": "Chào thỏ Bông!",
+      "emotion": "diu-dang"
+    },
+    {
+      "actor": "bong",
+      "start": 2.42,
+      "file": "a6/say2.wav",
+      "text": "Mình cùng tập thể dục nhé!",
+      "emotion": "vui"
+    },
+    {
+      "actor": "gau",
+      "start": 4.08,
+      "file": "a6/say3.wav",
+      "text": "Gật đầu nào!",
+      "emotion": "voi"
+    },
+    {
+      "actor": "bong",
+      "start": 5.15,
+      "file": "a6/say4.wav",
+      "text": "Chạy bước nhỏ, một, hai, một, hai!",
+      "emotion": "voi"
+    },
+    {
+      "actor": "bong",
+      "start": 7.92,
+      "file": "a6/say8.wav",
+      "text": "Giỏi quá!",
+      "emotion": "ngac-nhien"
+    },
+    {
+      "actor": "gau",
+      "start": 8.81,
+      "file": "a6/say9.wav",
+      "text": "Hẹn gặp lại các bạn nhé!",
+      "emotion": "diu-dang"
+    }
+  ],
+  "film": "film-a9.json",
+  "movie": "../../out/Bong-Gau-A9.mp4"
+}

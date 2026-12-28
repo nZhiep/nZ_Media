@@ -1,0 +1,403 @@
+{
+  "video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "video_bitrate_kbps": 7000
+  },
+  "output": "../../out/Bong-A5.mp4",
+  "scenes": [
+    {
+      "image": "meadow.png",
+      "duration": 6.1,
+      "effects": [
+        {
+          "op": "fade_in",
+          "duration": 0.45
+        },
+        {
+          "op": "ken_burns",
+          "start_scale": 1,
+          "end_scale": 1.065,
+          "from_x": 0.5,
+          "from_y": 0.5,
+          "to_x": 0.5,
+          "to_y": 0.56
+        }
+      ]
+    },
+    {
+      "image": "a4/three-apples.png",
+      "duration": 11,
+      "transition_in": {
+        "type": "slide_left",
+        "duration": 0.8
+      },
+      "effects": [
+        {
+          "op": "ken_burns",
+          "start_scale": 1,
+          "end_scale": 1.035,
+          "from_x": 0.5,
+          "from_y": 0.5,
+          "to_x": 0.5,
+          "to_y": 0.5
+        }
+      ]
+    }
+  ],
+  "audio": {
+    "clips": [
+      {
+        "file": "a4/bong0-0.wav",
+        "start": 0.53,
+        "actor_id": "bong0",
+        "visemes": "a5/bong0-0.json"
+      },
+      {
+        "file": "a4/bong0-1.wav",
+        "start": 1.81,
+        "actor_id": "bong0",
+        "visemes": "a5/bong0-1.json"
+      },
+      {
+        "file": "a4/cao0-4.wav",
+        "start": 3.2,
+        "actor_id": "cao0",
+        "visemes": "a5/cao0-4.json"
+      },
+      {
+        "file": "a4/bong1-2.wav",
+        "start": 6.26,
+        "actor_id": "bong1",
+        "visemes": "a5/bong1-2.json"
+      },
+      {
+        "file": "a4/cao1-3.wav",
+        "start": 7.87,
+        "actor_id": "cao1",
+        "visemes": "a5/cao1-3.json"
+      },
+      {
+        "file": "a4/bong1-5.wav",
+        "start": 10.73,
+        "actor_id": "bong1",
+        "visemes": "a5/bong1-5.json"
+      },
+      {
+        "file": "a4/cao1-6.wav",
+        "start": 12.55,
+        "actor_id": "cao1",
+        "visemes": "a5/cao1-6.json"
+      },
+      {
+        "file": "a4/bong1-9.wav",
+        "start": 14.22,
+        "actor_id": "bong1",
+        "visemes": "a5/bong1-9.json"
+      }
+    ]
+  },
+  "captions": {
+    "srt": "a4/story.srt",
+    "font": "Arial",
+    "size_px": 52,
+    "y": 0.958,
+    "backdrop": true,
+    "karaoke": false
+  },
+  "animation": {
+    "version": 1,
+    "seed": 17,
+    "actors": [
+      {
+        "id": "bong0",
+        "rig": "a5/bong.json",
+        "scene": 0,
+        "start": 0,
+        "end": 6.1,
+        "scale": 1.29,
+        "look_at": "cao0",
+        "blink": {
+          "mode": "auto",
+          "at": [
+            1.56,
+            3.89
+          ]
+        },
+        "path": [
+          [
+            0,
+            207,
+            904
+          ],
+          [
+            2.8,
+            573,
+            904
+          ]
+        ],
+        "expressions": [
+          {
+            "t": 3.15,
+            "name": "happy"
+          },
+          {
+            "t": 4.4,
+            "name": "default"
+          }
+        ],
+        "actions": [
+          {
+            "name": "walk",
+            "start": 0,
+            "end": 2.8
+          }
+        ]
+      },
+      {
+        "id": "cao0",
+        "scene": 0,
+        "rig": "a5/fox.json",
+        "start": 0,
+        "end": 6.1,
+        "scale": 1.32,
+        "look_at": "bong0",
+        "blink": {
+          "mode": "auto",
+          "at": [
+            2.13,
+            4.98
+          ]
+        },
+        "path": [
+          [
+            0,
+            1326,
+            904
+          ]
+        ],
+        "expressions": [
+          {
+            "t": 0.77,
+            "name": "happy"
+          },
+          {
+            "t": 1.7,
+            "name": "default"
+          }
+        ]
+      },
+      {
+        "id": "bong1",
+        "rig": "a5/bong.json",
+        "scene": 1,
+        "start": 5.3,
+        "end": 16.3,
+        "scale": 1.29,
+        "look_at": "cao1",
+        "blink": {
+          "mode": "auto",
+          "at": [
+            8.4,
+            13.92
+          ]
+        },
+        "path": [
+          [
+            5.3,
+            430,
+            904
+          ]
+        ],
+        "expressions": [
+          {
+            "t": 12.65,
+            "name": "happy"
+          },
+          {
+            "t": 13.98,
+            "name": "default"
+          }
+        ]
+      },
+      {
+        "id": "cao1",
+        "scene": 1,
+        "rig": "a5/fox.json",
+        "start": 5.3,
+        "end": 16.3,
+        "scale": 1.32,
+        "look_at": "bong1",
+        "blink": {
+          "mode": "auto",
+          "at": [
+            7.58,
+            11.35,
+            15.73
+          ]
+        },
+        "path": [
+          [
+            5.3,
+            1475,
+            904
+          ]
+        ],
+        "expressions": [
+          {
+            "t": 14.15,
+            "name": "happy"
+          },
+          {
+            "t": 15.9,
+            "name": "default"
+          }
+        ]
+      },
+      {
+        "id": "buom",
+        "rig": "a4/fly.json",
+        "start": 0.62,
+        "end": 15.95,
+        "scale": 0.88,
+        "fade_in": 0.4,
+        "fade_out": 0.4,
+        "path": [
+          [
+            0.62,
+            730,
+            242
+          ],
+          [
+            2,
+            900,
+            125
+          ],
+          [
+            3.55,
+            1180,
+            211
+          ],
+          [
+            5.22,
+            1400,
+            133
+          ],
+          [
+            6.24,
+            1470,
+            146
+          ],
+          [
+            7.8,
+            1640,
+            251
+          ],
+          [
+            9.3,
+            1722,
+            373
+          ],
+          [
+            11.5,
+            1620,
+            239
+          ],
+          [
+            13.5,
+            1436,
+            125
+          ],
+          [
+            15.95,
+            1800,
+            223
+          ]
+        ]
+      },
+      {
+        "id": "number1",
+        "rig": "a4/number1.json",
+        "scene": 1,
+        "z": 5,
+        "start": 12.55,
+        "end": 15.76,
+        "fade_in": 0.1,
+        "fade_out": 0.25,
+        "path": [
+          [
+            12.55,
+            728,
+            318
+          ],
+          [
+            12.67,
+            728,
+            295
+          ],
+          [
+            12.790000000000001,
+            728,
+            300
+          ]
+        ]
+      },
+      {
+        "id": "number2",
+        "rig": "a4/number2.json",
+        "scene": 1,
+        "z": 5,
+        "start": 12.9,
+        "end": 15.76,
+        "fade_in": 0.1,
+        "fade_out": 0.25,
+        "path": [
+          [
+            12.9,
+            958,
+            216
+          ],
+          [
+            13.02,
+            958,
+            193
+          ],
+          [
+            13.14,
+            958,
+            198
+          ]
+        ]
+      },
+      {
+        "id": "number3",
+        "rig": "a4/number3.json",
+        "scene": 1,
+        "z": 5,
+        "start": 13.24,
+        "end": 15.76,
+        "fade_in": 0.1,
+        "fade_out": 0.25,
+        "path": [
+          [
+            13.24,
+            1194,
+            320
+          ],
+          [
+            13.36,
+            1194,
+            297
+          ],
+          [
+            13.48,
+            1194,
+            302
+          ]
+        ]
+      }
+    ]
+  },
+  "name": "Bông và Cáo Nhỏ đếm táo"
+}

@@ -1,0 +1,94 @@
+{
+  "id": "comic_video_editor",
+  "name": "nZ ComicVideoEditor",
+  "tagline": "Tự động khớp ảnh truyện tranh, văn bản & giọng đọc thành video chuyển cảnh mượt mà",
+  "description": "Kéo thả thư mục ảnh truyện tranh (có hoặc không có chữ), file giọng đọc và văn bản gốc: tự động OCR + nzm transcribe (whisper.cpp, 0% CUDA) căn đúng mốc ghép từng trang, hút vào khoảng nghỉ giọng đọc (VAD), nền mờ YouTube/TikTok và xuất MP4 GPU + SRT.",
+  "zero_cuda": true,
+  "probe_imports": ["PySide6", "PIL", "numpy"],
+  "ai_env_keys": ["NZ_COMIC_ASR"],
+  "category": "Video & Media",
+  "version": "1.1.0",
+  "accent": "#6366f1",
+  "source_dir": "nZ_ComicVideoEditor",
+  "icon": "assets/logo_256.png",
+  "runtime": "python",
+  "shared_packs": ["py-core", "ai-nlp", "media-kit", "ui-pyside6", "nz-vision"],
+  "gpu_pack": "ai-torch-cu128",
+  "cpu_pack": "ai-torch-cpu",
+  "app_packages": [
+    "faster-whisper>=1.2.1",
+    "ctranslate2>=4.9",
+    "rapidocr>=3.0",
+    "winocr>=0.0.15",
+    "pillow>=10.0"
+  ],
+  "components": [
+    {
+      "id": "gui",
+      "label": "Ứng dụng Desktop Kéo Thả (PySide6)",
+      "description": "Giao diện tiếng Việt kéo thả ảnh truyện + âm thanh, xem trước chuyển cảnh & tinh chỉnh Timeline trực quan",
+      "default": true,
+      "required": true
+    },
+    {
+      "id": "cli",
+      "label": "Lệnh dòng lệnh (nz-comic)",
+      "description": "Cho phép dựng tự động hàng loạt qua lệnh `nz-comic build <thu_muc>` từ terminal",
+      "default": true,
+      "required": false
+    },
+    {
+      "id": "nzm",
+      "label": "Dựng video bằng nzm (luồng mới)",
+      "description": "Cài kèm nZ Media (nzm) để chọn bộ dựng nzm: cả video dựng một lượt trên GPU, mã hóa H.264 phần cứng, không phải gọi FFmpeg từng cảnh. Luồng FFmpeg hiện tại vẫn giữ và chuyển qua lại trong app (mục Bộ dựng video). Không cài được thì app vẫn dùng luồng hiện tại",
+      "default": true,
+      "required": false,
+      "packs": ["nz-media"]
+    },
+    {
+      "id": "gpu",
+      "label": "Tăng tốc GPU NVIDIA CUDA 12.8 & NVENC",
+      "description": "Dùng chung PyTorch CUDA + cuBLAS/cuDNN của hệ thống tổng để gỡ băng Whisper & xuất video siêu nhanh",
+      "default": true,
+      "required": false,
+      "requires_gpu": true
+    },
+    {
+      "id": "shortcut",
+      "label": "Lối tắt ngoài Desktop",
+      "description": "Tạo biểu tượng nZ ComicVideoEditor trên màn hình Desktop",
+      "default": false,
+      "required": false
+    }
+  ],
+  "exclude_copy": [
+    ".git",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "data",
+    "cache",
+    "output",
+    "build",
+    "dist"
+  ],
+  "data_mode": "junction",
+  "data_junctions": ["data", "cache", "output"],
+  "seed_data_dirs": ["data", "cache", "output"],
+  "launch": {
+    "type": "python",
+    "entry": "app.py",
+    "env": {
+      "NZCOMIC_IN_NZSYSTEM": "1"
+    },
+    "windowed": true
+  },
+  "cli_shim": {
+    "name": "nz-comic",
+    "type": "python",
+    "entry": "cli.py",
+    "env": {
+      "NZCOMIC_IN_NZSYSTEM": "1"
+    }
+  }
+}

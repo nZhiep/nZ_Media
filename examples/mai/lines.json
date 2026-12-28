@@ -1,0 +1,364 @@
+[
+  {
+    "start": 2.28,
+    "duration": 1.4048072562358276,
+    "line": "Cho mình ngủ thêm chút nữa...",
+    "file": "voice0.wav",
+    "marks": [
+      {
+        "start": 0.15093,
+        "end": 0.2322,
+        "shape": "closed"
+      },
+      {
+        "start": 0.2322,
+        "end": 0.290249,
+        "shape": "flat"
+      },
+      {
+        "start": 0.464399,
+        "end": 0.557279,
+        "shape": "round"
+      },
+      {
+        "start": 0.754649,
+        "end": 0.812698,
+        "shape": "flat"
+      },
+      {
+        "start": 0.812698,
+        "end": 0.870748,
+        "shape": "closed"
+      },
+      {
+        "start": 1.033288,
+        "end": 1.091338,
+        "shape": "round"
+      }
+    ]
+  },
+  {
+    "start": 4.53,
+    "duration": 1.3815873015873017,
+    "line": "Ôi! Bảy giờ mười lăm rồi!",
+    "file": "voice1.wav",
+    "marks": [
+      {
+        "start": 0.10449,
+        "end": 0.16254,
+        "shape": "round"
+      },
+      {
+        "start": 0.16254,
+        "end": 0.20898,
+        "shape": "flat"
+      },
+      {
+        "start": 0.278639,
+        "end": 0.348299,
+        "shape": "closed"
+      },
+      {
+        "start": 0.348299,
+        "end": 0.452789,
+        "shape": "open"
+      },
+      {
+        "start": 0.452789,
+        "end": 0.499229,
+        "shape": "flat"
+      },
+      {
+        "start": 0.754649,
+        "end": 0.812698,
+        "shape": "closed"
+      },
+      {
+        "start": 0.986848,
+        "end": 1.033288,
+        "shape": "open"
+      },
+      {
+        "start": 1.033288,
+        "end": 1.068118,
+        "shape": "closed"
+      },
+      {
+        "start": 1.195828,
+        "end": 1.300317,
+        "shape": "round"
+      },
+      {
+        "start": 1.300317,
+        "end": 1.335147,
+        "shape": "flat"
+      }
+    ]
+  },
+  {
+    "start": 7.18,
+    "duration": 1.5441269841269842,
+    "line": "Chải bên trái, chải bên phải!",
+    "file": "voice2.wav",
+    "marks": [
+      {
+        "start": 0.09288,
+        "end": 0.16254,
+        "shape": "open"
+      },
+      {
+        "start": 0.20898,
+        "end": 0.278639,
+        "shape": "closed"
+      },
+      {
+        "start": 0.278639,
+        "end": 0.313469,
+        "shape": "flat"
+      },
+      {
+        "start": 0.522449,
+        "end": 0.696599,
+        "shape": "open"
+      },
+      {
+        "start": 0.696599,
+        "end": 0.754649,
+        "shape": "flat"
+      },
+      {
+        "start": 1.010068,
+        "end": 1.102948,
+        "shape": "open"
+      },
+      {
+        "start": 1.172608,
+        "end": 1.242268,
+        "shape": "closed"
+      },
+      {
+        "start": 1.369977,
+        "end": 1.474467,
+        "shape": "open"
+      },
+      {
+        "start": 1.474467,
+        "end": 1.509297,
+        "shape": "flat"
+      }
+    ]
+  },
+  {
+    "start": 10.73,
+    "duration": 1.1609977324263039,
+    "line": "Sách, vở, rồi hộp bút!",
+    "file": "voice3.wav",
+    "marks": [
+      {
+        "start": 0.12771,
+        "end": 0.16254,
+        "shape": "flat"
+      },
+      {
+        "start": 0.673379,
+        "end": 0.766259,
+        "shape": "round"
+      },
+      {
+        "start": 0.766259,
+        "end": 0.801088,
+        "shape": "flat"
+      },
+      {
+        "start": 0.882358,
+        "end": 0.928798,
+        "shape": "round"
+      },
+      {
+        "start": 0.928798,
+        "end": 0.963628,
+        "shape": "closed"
+      },
+      {
+        "start": 0.986848,
+        "end": 1.033288,
+        "shape": "closed"
+      },
+      {
+        "start": 1.033288,
+        "end": 1.079728,
+        "shape": "round"
+      }
+    ]
+  },
+  {
+    "start": 14.45,
+    "duration": 0.8126984126984127,
+    "line": "Xỏ giày nào!",
+    "file": "voice4.wav",
+    "marks": [
+      {
+        "start": 0.19737,
+        "end": 0.301859,
+        "shape": "round"
+      },
+      {
+        "start": 0.441179,
+        "end": 0.499229,
+        "shape": "open"
+      },
+      {
+        "start": 0.626939,
+        "end": 0.743039,
+        "shape": "open"
+      },
+      {
+        "start": 0.743039,
+        "end": 0.777868,
+        "shape": "round"
+      }
+    ]
+  },
+  {
+    "start": 18.06,
+    "duration": 1.207437641723356,
+    "line": "Nhanh lên, Mai ơi!",
+    "file": "voice5.wav",
+    "marks": [
+      {
+        "start": 0.336689,
+        "end": 0.383129,
+        "shape": "flat"
+      },
+      {
+        "start": 0.673379,
+        "end": 0.766259,
+        "shape": "closed"
+      },
+      {
+        "start": 0.766259,
+        "end": 0.859138,
+        "shape": "open"
+      },
+      {
+        "start": 1.102948,
+        "end": 1.149388,
+        "shape": "flat"
+      }
+    ]
+  },
+  {
+    "start": 23.55,
+    "duration": 1.0913378684807256,
+    "line": "May quá! Vừa đúng giờ!",
+    "file": "voice6.wav",
+    "marks": [
+      {
+        "start": 0.03483,
+        "end": 0.13932,
+        "shape": "closed"
+      },
+      {
+        "start": 0.13932,
+        "end": 0.19737,
+        "shape": "open"
+      },
+      {
+        "start": 0.19737,
+        "end": 0.2322,
+        "shape": "flat"
+      },
+      {
+        "start": 0.301859,
+        "end": 0.348299,
+        "shape": "round"
+      },
+      {
+        "start": 0.348299,
+        "end": 0.452789,
+        "shape": "open"
+      },
+      {
+        "start": 0.708209,
+        "end": 0.766259,
+        "shape": "round"
+      }
+    ]
+  },
+  {
+    "start": 26.67,
+    "duration": 1.509297052154195,
+    "line": "Ơ! Một tất vàng, một tất xanh!",
+    "file": "voice7.wav",
+    "marks": [
+      {
+        "start": 0.15093,
+        "end": 0.19737,
+        "shape": "closed"
+      },
+      {
+        "start": 0.19737,
+        "end": 0.24381,
+        "shape": "round"
+      },
+      {
+        "start": 0.568889,
+        "end": 0.812698,
+        "shape": "open"
+      },
+      {
+        "start": 0.917188,
+        "end": 0.975238,
+        "shape": "closed"
+      },
+      {
+        "start": 0.975238,
+        "end": 1.021678,
+        "shape": "round"
+      },
+      {
+        "start": 1.358367,
+        "end": 1.393197,
+        "shape": "flat"
+      }
+    ]
+  },
+  {
+    "start": 29.31,
+    "duration": 1.3351473922902495,
+    "line": "Mai mình sẽ dậy sớm hơn!",
+    "file": "voice8.wav",
+    "marks": [
+      {
+        "start": 0.04644,
+        "end": 0.13932,
+        "shape": "closed"
+      },
+      {
+        "start": 0.13932,
+        "end": 0.22059,
+        "shape": "open"
+      },
+      {
+        "start": 0.278639,
+        "end": 0.359909,
+        "shape": "closed"
+      },
+      {
+        "start": 0.359909,
+        "end": 0.429569,
+        "shape": "flat"
+      },
+      {
+        "start": 0.592109,
+        "end": 0.638549,
+        "shape": "flat"
+      },
+      {
+        "start": 0.743039,
+        "end": 0.812698,
+        "shape": "flat"
+      }
+    ]
+  }
+]

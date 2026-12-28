@@ -1,0 +1,10 @@
+{
+  "name": "Làm sạch giọng sói.mp3 rồi trộn nhạc nền",
+  "input": "C:/nZ/Sói/sói.mp3",
+  "pipeline": [
+    { "op": "audio_trim_silence", "max_gap_ms": 300 },
+    { "op": "audio_voice_polish", "trim_silence": false },
+    { "op": "audio_limiter", "ceiling_db": -1 }
+  ],
+  "output": "../out/soi_recipe.wav"
+}

@@ -1,0 +1,29 @@
+# Môi trường Python
+.venv/
+__pycache__/
+*.pyc
+
+# ffmpeg riêng (tùy chọn)
+bin/
+
+# Video thử và kết quả sinh ra (tạo lại bằng tools/make_sample.py, tools/make_music_sample.py)
+samples/
+*.nzcap.json
+*_caption.*
+*.mp4
+*.mkv
+*.mov
+*.m4a
+*.mp3
+*.wav
+
+# Hệ điều hành / IDE
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+
+# Đóng gói
+dist/
+build/
+release/

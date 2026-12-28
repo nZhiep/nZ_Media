@@ -1,0 +1,8 @@
+[package]
+name = "nz_core"
+description = "Hợp đồng chung của nZ_Media: kiểu dữ liệu và trait dùng chung. Không có phụ thuộc ngoài."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

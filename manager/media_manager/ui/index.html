@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>nZ Media — Trung tâm Hệ sinh thái Media</title>
+  <link rel="stylesheet" href="/style.css" />
+  <script>window.__NZ_TOKEN__ = "{{NZ_TOKEN}}";</script>
+</head>
+<body>
+  <div class="shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand" id="brand-header" title="nZ Media System">
+        <div class="brand-mark">nM</div>
+        <div style="min-width:0;flex:1">
+          <div class="brand-title">nZ Media</div>
+          <div class="brand-sub" id="brand-version">v1.0.0 • Zero-CUDA Studio</div>
+        </div>
+      </div>
+
+      <div class="gpu-pill" id="gpu-pill">
+        <span class="dot"></span>
+        <span id="gpu-pill-text">Đang kiểm tra phần cứng...</span>
+      </div>
+
+      <nav class="nav" id="nav">
+        <button class="nav-item active" data-tab="apps">
+          <span class="nav-ico">⊞</span>
+          <span>Ứng dụng</span>
+          <span class="nav-badge" id="badge-apps">5</span>
+        </button>
+        <button class="nav-item" data-tab="ai">
+          <span class="nav-ico">🧠</span>
+          <span>Engine AI & Models</span>
+          <span class="nav-badge" id="badge-models">...</span>
+        </button>
+        <button class="nav-item" data-tab="studio">
+          <span class="nav-ico">▶</span>
+          <span>Thử nhanh nzm</span>
+        </button>
+        <button class="nav-item" data-tab="runtime">
+          <span class="nav-ico">◈</span>
+          <span>Môi trường & Gói</span>
+          <span class="nav-badge" id="badge-runtime">...</span>
+        </button>
+        <button class="nav-item" data-tab="docs">
+          <span class="nav-ico">▤</span>
+          <span>Tài liệu</span>
+        </button>
+        <button class="nav-item" data-tab="system">
+          <span class="nav-ico">⚙</span>
+          <span>Hệ thống</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="tier-mini">
+          <div class="tier-mini-title">Kiến trúc nZ Media</div>
+          <div class="tier-mini-row"><span>Quản lý</span><code>manager/</code></div>
+          <div class="tier-mini-row"><span>Ứng dụng</span><code>apps/</code></div>
+          <div class="tier-mini-row"><span>Lõi Rust</span><code>crates/</code></div>
+          <div class="tier-mini-row"><span>Models AI</span><code>models/</code></div>
+          <div class="tier-mini-row"><span>Dùng chung</span><code>shared/</code></div>
+        </div>
+
+        <button class="job-dock-btn" id="btn-open-console" title="Mở nhật ký tác vụ trực tiếp">
+          <span class="job-dock-dot" id="dock-dot"></span>
+          <span class="job-dock-label" id="dock-label">Nhật ký tác vụ</span>
+          <span class="job-dock-pct" id="dock-pct"></span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main workspace -->
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 class="page-title" id="page-title">Ứng dụng nZ Media</h1>
+          <p class="page-sub" id="page-sub">Mở nhanh, quản lý cấu hình Zero-CUDA / Legacy và xem trạng thái các ứng dụng media.</p>
+        </div>
+        <div class="topbar-right">
+          <div class="topbar-actions" id="topbar-actions"></div>
+        </div>
+      </header>
+
+      <section class="content" id="content">
+        <div class="loading-box">Đang tải hệ sinh thái nZ Media...</div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal backdrop -->
+  <div class="modal-backdrop hidden" id="modal-backdrop">
+    <div class="modal" id="modal-box">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="modal-title">Tiêu đề</h2>
+          <p class="modal-sub" id="modal-sub"></p>
+        </div>
+        <button class="icon-btn" id="modal-close" aria-label="Đóng">✕</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-footer" id="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- Live Job Console Drawer -->
+  <div class="console-drawer hidden" id="console-drawer">
+    <div class="console-header">
+      <div class="console-title-wrap">
+        <span class="console-status-badge" id="console-status">Sẵn sàng</span>
+        <strong id="console-title">Nhật ký tác vụ</strong>
+        <span class="console-step" id="console-step"></span>
+      </div>
+      <div class="console-controls">
+        <select id="console-job-select" class="input-sm"></select>
+        <button class="icon-btn" id="console-close" title="Thu gọn">✕</button>
+      </div>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill" id="console-progress" style="width:0%"></div>
+    </div>
+    <pre class="console-log" id="console-log">Chưa có tác vụ nào đang chạy.</pre>
+  </div>
+
+  <!-- Toast container -->
+  <div class="toast-wrap" id="toast-wrap"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,365 @@
+{
+  "name": "Cô Bé Quàng Khăn Đỏ — Đợt 3 (1:00–1:30): Nhà Bà Dưới Gốc Sồi & Ba Câu Hỏi Kinh Điển",
+  "output": "../../out/khan_do/part3.mp4",
+  "video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "video_bitrate_kbps": 7000,
+    "audio_bitrate_kbps": 160
+  },
+  "scenes": [
+    {
+      "image": "assets/backgrounds/05_ngoai_nha_ba.png",
+      "duration": 10.0,
+      "fit": "cover",
+      "effects": [
+        {
+          "op": "fade_in",
+          "duration": 0.4,
+          "color": "#000000"
+        },
+        {
+          "op": "ken_burns",
+          "start_scale": 1.0,
+          "end_scale": 1.05,
+          "from_x": 0.46,
+          "from_y": 0.52,
+          "to_x": 0.55,
+          "to_y": 0.52
+        }
+      ]
+    },
+    {
+      "image": "assets/backgrounds/06_phong_ba.png",
+      "duration": 20.7,
+      "fit": "cover",
+      "transition_in": {
+        "type": "fade",
+        "duration": 0.7
+      },
+      "effects": [
+        {
+          "op": "vignette",
+          "strength": 0.36,
+          "softness": 0.55
+        },
+        {
+          "op": "ken_burns",
+          "start_scale": 1.0,
+          "end_scale": 1.08,
+          "from_x": 0.5,
+          "from_y": 0.52,
+          "to_x": 0.56,
+          "to_y": 0.5
+        },
+        {
+          "op": "camera_shake",
+          "amplitude_px": 10.0,
+          "start": 15.8,
+          "duration": 0.55
+        },
+        {
+          "op": "fade_out",
+          "duration": 0.35,
+          "color": "#000000"
+        }
+      ]
+    }
+  ],
+  "audio": {
+    "clips": [
+      {
+        "actor_id": "khan_do0",
+        "start": 0.7,
+        "file": "audio/part3/c01.wav",
+        "visemes": "audio/part3/c01.json"
+      },
+      {
+        "actor_id": "soi_vong0",
+        "start": 4.35,
+        "file": "audio/part3/c02.wav",
+        "visemes": "audio/part3/c02.json"
+      },
+      {
+        "actor_id": "khan_do1",
+        "start": 10.55,
+        "file": "audio/part3/c03.wav",
+        "visemes": "audio/part3/c03.json"
+      },
+      {
+        "actor_id": "soi_ba",
+        "start": 12.8,
+        "file": "audio/part3/c04.wav",
+        "visemes": "audio/part3/c04.json"
+      },
+      {
+        "actor_id": "khan_do1",
+        "start": 16.0,
+        "file": "audio/part3/c05.wav",
+        "visemes": "audio/part3/c05.json"
+      },
+      {
+        "actor_id": "soi_ba",
+        "start": 18.5,
+        "file": "audio/part3/c06.wav",
+        "visemes": "audio/part3/c06.json"
+      },
+      {
+        "actor_id": "khan_do1",
+        "start": 21.9,
+        "file": "audio/part3/c07.wav",
+        "visemes": "audio/part3/c07.json"
+      },
+      {
+        "actor_id": "soi_ba",
+        "start": 25.1,
+        "file": "audio/part3/c08.wav",
+        "visemes": "audio/part3/c08.json"
+      }
+    ],
+    "pipeline": [
+      {
+        "op": "audio_voice_polish",
+        "trim_silence": false,
+        "target_lufs": -16.0
+      },
+      {
+        "op": "audio_bgm_ducking",
+        "file": "assets/bgm/bgm_hoi_hop.wav",
+        "bgm_gain_db": -9.0,
+        "duck_db": -12.5,
+        "loop": true
+      }
+    ]
+  },
+  "captions": {
+    "srt": "audio/part3/part3.srt",
+    "font": "C:\\Windows\\Fonts\\arialbd.ttf",
+    "size_px": 44,
+    "color": "#FFFFFF",
+    "stroke_px": 4,
+    "y": 0.955,
+    "max_width": 0.9,
+    "backdrop": true,
+    "karaoke": false
+  },
+  "animation": {
+    "version": 1,
+    "seed": 2028,
+    "actors": [
+      {
+        "id": "soi_vong0",
+        "rig": "assets/rigs/soi_gia_ba/rig.json",
+        "scene": 0,
+        "z": 1,
+        "start": 0.0,
+        "end": 10.0,
+        "opacity": 0.0,
+        "path": [
+          [
+            0.0,
+            1260,
+            760
+          ]
+        ]
+      },
+      {
+        "id": "khan_do0",
+        "rig": "assets/rigs/khan_do/rig.json",
+        "scene": 0,
+        "z": 5,
+        "start": 0.0,
+        "end": 10.0,
+        "scale": 0.76,
+        "facing": "right",
+        "path": [
+          [
+            0.0,
+            230,
+            902
+          ],
+          [
+            2.2,
+            780,
+            902
+          ],
+          [
+            7.35,
+            780,
+            902
+          ],
+          [
+            10.0,
+            1135,
+            875
+          ]
+        ],
+        "actions": [
+          {
+            "name": "walk",
+            "start": 0.0,
+            "end": 2.2
+          },
+          {
+            "name": "walk",
+            "start": 7.35,
+            "end": 10.0
+          }
+        ],
+        "expressions": [
+          {
+            "t": 2.0,
+            "name": "surprised"
+          },
+          {
+            "t": 4.95,
+            "name": "default"
+          }
+        ],
+        "blink": {
+          "mode": "auto",
+          "at": [
+            2.4,
+            6.2
+          ]
+        }
+      },
+      {
+        "id": "soi_ba",
+        "rig": "assets/rigs/soi_gia_ba/rig.json",
+        "scene": 1,
+        "z": 4,
+        "start": 9.3,
+        "end": 30.0,
+        "scale": 0.88,
+        "facing": "left",
+        "path": [
+          [
+            9.3,
+            1475,
+            725
+          ]
+        ],
+        "actions": [
+          {
+            "name": "lunge",
+            "start": 25.05,
+            "end": 30.0
+          }
+        ],
+        "expressions": [
+          {
+            "t": 12.8,
+            "name": "happy"
+          },
+          {
+            "t": 16.0,
+            "name": "default"
+          },
+          {
+            "t": 18.5,
+            "name": "happy"
+          },
+          {
+            "t": 21.9,
+            "name": "default"
+          },
+          {
+            "t": 25.02,
+            "name": "fierce"
+          }
+        ],
+        "blink": {
+          "mode": "auto",
+          "at": [
+            12.0,
+            17.5,
+            22.8
+          ]
+        }
+      },
+      {
+        "id": "khan_do1",
+        "rig": "assets/rigs/khan_do/rig.json",
+        "scene": 1,
+        "z": 6,
+        "start": 9.3,
+        "end": 30.0,
+        "scale": 0.78,
+        "facing": "right",
+        "path": [
+          [
+            9.3,
+            390,
+            902
+          ],
+          [
+            11.45,
+            575,
+            902
+          ],
+          [
+            15.9,
+            575,
+            902
+          ],
+          [
+            16.8,
+            710,
+            902
+          ],
+          [
+            25.05,
+            710,
+            902
+          ],
+          [
+            25.75,
+            535,
+            902
+          ]
+        ],
+        "actions": [
+          {
+            "name": "walk",
+            "start": 9.3,
+            "end": 11.45
+          },
+          {
+            "name": "walk",
+            "start": 15.9,
+            "end": 16.8
+          },
+          {
+            "name": "scared",
+            "start": 25.05,
+            "end": 30.0
+          }
+        ],
+        "expressions": [
+          {
+            "t": 10.55,
+            "name": "surprised"
+          },
+          {
+            "t": 16.0,
+            "name": "surprised"
+          },
+          {
+            "t": 21.9,
+            "name": "scared"
+          }
+        ],
+        "blink": {
+          "mode": "auto",
+          "at": [
+            13.2,
+            18.8,
+            24.0
+          ]
+        }
+      }
+    ]
+  }
+}

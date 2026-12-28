@@ -1,0 +1,13 @@
+# Core local TTS (PySide6 native GUI + CPU/GPU VieNeu-TTS + DSP + MCP)
+PySide6>=6.10
+vieneu
+soundfile
+librosa
+scipy
+lameenc
+miniaudio
+mcp
+transformers
+safetensors
+# GPU RTX acceleration (install once via cu128):
+# uv pip install --python .venv\Scripts\python.exe torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cu128

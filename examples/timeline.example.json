@@ -1,0 +1,16 @@
+{
+  "name": "video-mau",
+  "output": "../out/video_mau.mp4",
+  "video": { "width": 1080, "height": 1920, "fps": 30, "video_bitrate_kbps": 6000, "background": "blur" },
+  "audio": { "voice": "giong.mp3", "pipeline": [ { "op": "audio_voice_polish" } ] },
+  "scenes": [
+    { "image": "anh1.png", "duration": 4.0, "fit": "cover",
+      "effects": [ { "op": "color", "preset": "comic_vibrant" }, { "op": "ken_burns", "end_scale": 1.18 }, { "op": "fade_in", "duration": 0.4 } ] },
+    { "image": "anh2.png", "duration": 4.0,
+      "transition_in": { "type": "slide_left", "duration": 0.5 },
+      "effects": [ { "op": "vignette", "strength": 0.4 }, { "op": "camera_shake", "start": 0.6, "amplitude_px": 14 } ] },
+    { "video": "clip.mp4", "from": 2.0, "duration": 3.0, "transition_in": { "type": "fade", "duration": 0.5 },
+      "effects": [ { "op": "fade_out", "duration": 0.5 } ] }
+  ],
+  "captions": { "srt": "phu_de.srt", "font": "Arial", "size_px": 58, "karaoke": true, "backdrop": true }
+}

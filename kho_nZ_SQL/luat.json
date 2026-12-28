@@ -1,0 +1,114 @@
+{
+  "phien_ban": 1,
+  "loai": {
+    "nguoi": {
+      "luu": "json",
+      "mo_ta": "Người",
+      "tieu_de": "ten",
+      "truong": {
+        "ten": {
+          "kieu": "text",
+          "bat_buoc": true
+        },
+        "email": {
+          "kieu": "text"
+        },
+        "vai_tro": {
+          "kieu": "text"
+        }
+      }
+    },
+    "muc_tieu": {
+      "luu": "md",
+      "mo_ta": "Mục tiêu / dự án con",
+      "tieu_de": "ten",
+      "truong": {
+        "ten": {
+          "kieu": "text",
+          "bat_buoc": true
+        },
+        "han": {
+          "kieu": "date"
+        },
+        "trang_thai": {
+          "kieu": "enum",
+          "gia_tri": [
+            "mới",
+            "đang làm",
+            "xong",
+            "hủy"
+          ]
+        }
+      }
+    },
+    "viec": {
+      "luu": "md",
+      "mo_ta": "Việc cần làm",
+      "tieu_de": "ten",
+      "truong": {
+        "ten": {
+          "kieu": "text",
+          "bat_buoc": true
+        },
+        "trang_thai": {
+          "kieu": "enum",
+          "mac_dinh": "cần làm",
+          "gia_tri": [
+            "cần làm",
+            "đang làm",
+            "chờ",
+            "xong",
+            "hủy"
+          ]
+        },
+        "uu_tien": {
+          "kieu": "int",
+          "min": 1,
+          "max": 5
+        },
+        "han": {
+          "kieu": "date"
+        },
+        "nguoi_lam": {
+          "kieu": "ref",
+          "toi": "nguoi",
+          "khi_xoa": "bo_trong"
+        },
+        "thuoc": {
+          "kieu": "ref",
+          "toi": "muc_tieu",
+          "khi_xoa": "xoa_theo"
+        },
+        "phu_thuoc": {
+          "kieu": "refs",
+          "toi": "viec",
+          "khi_xoa": "bo_trong"
+        },
+        "thu_muc": {
+          "kieu": "text"
+        }
+      }
+    },
+    "nhat_ky": {
+      "luu": "lo",
+      "mo_ta": "Nhật ký ngắn (nhiều dòng)",
+      "tieu_de": "noi_dung_ngan",
+      "truong": {
+        "luc": {
+          "kieu": "datetime",
+          "bat_buoc": true,
+          "chi_muc": true
+        },
+        "noi_dung_ngan": {
+          "kieu": "text",
+          "bat_buoc": true
+        },
+        "viec": {
+          "kieu": "ref",
+          "toi": "viec",
+          "khi_xoa": "bo_trong"
+        }
+      }
+    }
+  }
+}

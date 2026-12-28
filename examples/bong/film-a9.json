@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "output": "../../out/Bong-Gau-A9.mp4",
+  "audio": "mix-a9.wav",
+  "shots": [
+    "../../out/Bong-A7-1.mp4"
+  ]
+}

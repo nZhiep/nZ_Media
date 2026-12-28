@@ -1,0 +1,109 @@
+{
+  "scene0_dur": 10.0,
+  "clips": [
+    {
+      "id": "c01",
+      "actor_id": "khan_do0",
+      "speaker": "Khăn Đỏ",
+      "start": 0.7,
+      "speech_end": 3.654,
+      "speech_dur": 2.9536,
+      "file_end": 3.654,
+      "viseme_count": 17,
+      "wav": "audio/part3/c01.wav",
+      "visemes": "audio/part3/c01.json",
+      "text": "Bà ơi, cháu đến thăm Bà đây! Ơ, sao cửa mở sẵn thế nhỉ?"
+    },
+    {
+      "id": "c02",
+      "actor_id": "soi_vong0",
+      "speaker": "Sói (giả Bà)",
+      "start": 4.35,
+      "speech_end": 7.649,
+      "speech_dur": 3.2987,
+      "file_end": 7.649,
+      "viseme_count": 15,
+      "wav": "audio/part3/c02.wav",
+      "visemes": "audio/part3/c02.json",
+      "text": "Cháu yêu đấy à, đẩy cửa vào đi con, Bà mệt nằm trên giường đây!"
+    },
+    {
+      "id": "c03",
+      "actor_id": "khan_do1",
+      "speaker": "Khăn Đỏ",
+      "start": 10.55,
+      "speech_end": 12.298,
+      "speech_dur": 1.7477,
+      "file_end": 12.298,
+      "viseme_count": 10,
+      "wav": "audio/part3/c03.wav",
+      "visemes": "audio/part3/c03.json",
+      "text": "Bà ơi, sao hôm nay tai Bà to thế ạ?"
+    },
+    {
+      "id": "c04",
+      "actor_id": "soi_ba",
+      "speaker": "Sói (giả Bà)",
+      "start": 12.8,
+      "speech_end": 15.076,
+      "speech_dur": 2.2763,
+      "file_end": 15.076,
+      "viseme_count": 12,
+      "wav": "audio/part3/c04.wav",
+      "visemes": "audio/part3/c04.json",
+      "text": "Tai Bà to để nghe giọng cháu rõ hơn đấy mà!"
+    },
+    {
+      "id": "c05",
+      "actor_id": "khan_do1",
+      "speaker": "Khăn Đỏ",
+      "start": 16.0,
+      "speech_end": 17.995,
+      "speech_dur": 1.9948,
+      "file_end": 17.995,
+      "viseme_count": 9,
+      "wav": "audio/part3/c05.wav",
+      "visemes": "audio/part3/c05.json",
+      "text": "Thế sao mắt Bà lại to và sáng quắc thế ạ?"
+    },
+    {
+      "id": "c06",
+      "actor_id": "soi_ba",
+      "speaker": "Sói (giả Bà)",
+      "start": 18.5,
+      "speech_end": 20.919,
+      "speech_dur": 2.4186,
+      "file_end": 20.919,
+      "viseme_count": 12,
+      "wav": "audio/part3/c06.wav",
+      "visemes": "audio/part3/c06.json",
+      "text": "Mắt Bà to để nhìn cháu yêu rõ hơn chứ sao!"
+    },
+    {
+      "id": "c07",
+      "actor_id": "khan_do1",
+      "speaker": "Khăn Đỏ",
+      "start": 21.9,
+      "speech_end": 24.276,
+      "speech_dur": 2.3759,
+      "file_end": 24.276,
+      "viseme_count": 13,
+      "wav": "audio/part3/c07.wav",
+      "visemes": "audio/part3/c07.json",
+      "text": "Ơ, còn miệng Bà sao hôm nay rộng và nhiều răng thế?!"
+    },
+    {
+      "id": "c08",
+      "actor_id": "soi_ba",
+      "speaker": "Sói Xám",
+      "start": 25.1,
+      "speech_end": 27.219,
+      "speech_dur": 2.1191,
+      "file_end": 29.9,
+      "viseme_count": 12,
+      "wav": "audio/part3/c08.wav",
+      "visemes": "audio/part3/c08.json",
+      "text": "Là để ta lấy hết giỏ bánh ngon của cháu đấy!"
+    }
+  ]
+}

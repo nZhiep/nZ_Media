@@ -1,0 +1,39 @@
+{
+  "id": "vision_ai",
+  "name": "nZ VisionAI (Qwen3-VL-4B)",
+  "tagline": "Dịch vụ AI nhìn ảnh & đọc chữ đa ngôn ngữ Qwen3-VL-4B 100% local dùng chung cho toàn hệ sinh thái nZ",
+  "description": "Chạy Qwen3-VL-4B-Instruct GGUF (Q4_K_M) trên GPU qua llama.cpp CUDA/Vulkan dùng chung tại shared/ai_models. Tự bật khi app cần (nZ ComicVideoEditor, nZ SQL 2, nZ CaptionVideo...) và tự tắt giải phóng 100% VRAM sau 90 giây nghỉ.",
+  "category": "Dữ liệu & AI",
+  "version": "1.0.0",
+  "service": true,
+  "zero_cuda": true,
+  "probe_imports": ["PIL"],
+  "ai_env_keys": [],
+  "accent": "#10b981",
+  "source_dir": "nZ_VisionAI",
+  "icon": "assets/logo_256.png",
+  "runtime": "python",
+  "shared_packs": ["py-core"],
+  "app_packages": ["pillow>=10.0"],
+  "components": [
+    {
+      "id": "cli",
+      "label": "Dịch vụ & lệnh CLI (nz-vision)",
+      "description": "Cung cấp thư viện `nzvision` dùng chung và lệnh `nz-vision install|start|stop|describe|ask`",
+      "default": true,
+      "required": true
+    }
+  ],
+  "exclude_copy": [".git", ".venv", "venv", "__pycache__", "build", "dist", "shared", "ai_models"],
+  "data_mode": "none",
+  "launch": {
+    "type": "python",
+    "entry": "cli.py",
+    "windowed": false
+  },
+  "cli_shim": {
+    "name": "nz-vision",
+    "type": "python",
+    "entry": "cli.py"
+  }
+}

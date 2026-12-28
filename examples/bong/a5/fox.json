@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "size": [
+    340,
+    466
+  ],
+  "anchor": [
+    182,
+    466
+  ],
+  "poses": {
+    "p0": {
+      "image": "../a4/fox0.png",
+      "face": [
+        192,
+        214
+      ]
+    },
+    "p1": {
+      "image": "../a4/fox1.png",
+      "face": [
+        192,
+        218
+      ]
+    },
+    "p2": {
+      "image": "../a4/fox2.png",
+      "face": [
+        192,
+        214
+      ]
+    },
+    "p3": {
+      "image": "../a4/fox3.png",
+      "face": [
+        192,
+        211
+      ]
+    }
+  },
+  "actions": {
+    "idle": {
+      "poses": [
+        "p0",
+        "p1",
+        "p2",
+        "p3"
+      ],
+      "cycle_s": 1.68
+    }
+  },
+  "eyes": {
+    "offset": [
+      -80,
+      -22
+    ],
+    "open": "../a4/eyes.png",
+    "closed": "../a4/blink.png"
+  },
+  "mouth": {
+    "offset": [
+      -23,
+      24
+    ],
+    "closed": "../a4/closed.png",
+    "half": "../a4/half.png",
+    "open": "../a4/open.png",
+    "round": "fox-round.png",
+    "flat": "fox-flat.png"
+  },
+  "expressions": {
+    "happy": {
+      "eyes": {
+        "open": "../a4/happy.png"
+      }
+    }
+  }
+}

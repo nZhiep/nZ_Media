@@ -1,0 +1,7 @@
+# Cho máy có card NVIDIA (RTX 4060 / 5060). Driver NVIDIA: RTX 5060 cần >= 570.
+# ctranslate2 4.9 (nhận dạng) dùng CUDA 12, có sẵn mã sm_120 cho RTX 50; cuDNN 9 đi kèm, còn thiếu cuBLAS 12:
+nvidia-cublas-cu12
+# cuDNN phải khớp bản lõi cudnn64_9.dll đi kèm ctranslate2 4.9.2:
+nvidia-cudnn-cu12==9.10.2.21
+# torch (phân loại + tách giọng) cài bằng setup.bat từ https://download.pytorch.org/whl/cu128
+# (cu128 là bản đầu tiên chạy được RTX 50 / Blackwell).

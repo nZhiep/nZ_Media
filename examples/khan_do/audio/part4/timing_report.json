@@ -1,0 +1,67 @@
+[
+  {
+    "id": "c01",
+    "actor_id": "khan_do0",
+    "speaker": "Khăn Đỏ",
+    "start": 0.45,
+    "speech_end": 3.583,
+    "speech_dur": 3.1333,
+    "file_end": 3.5833,
+    "viseme_count": 14,
+    "wav": "audio/part4/c01.wav",
+    "visemes": "audio/part4/c01.json",
+    "text": "Á! Bác Kiểm Lâm ơi cứu cháu với, có Sói Xám giả làm Bà!"
+  },
+  {
+    "id": "c02",
+    "actor_id": "kiem_lam0",
+    "speaker": "Bác Kiểm Lâm",
+    "start": 4.85,
+    "speech_end": 8.163,
+    "speech_dur": 3.3133,
+    "file_end": 8.1633,
+    "viseme_count": 16,
+    "wav": "audio/part4/c02.wav",
+    "visemes": "audio/part4/c02.json",
+    "text": "Đứng lại ngay Sói Xám! Dám lẻn vào nhà dân dọa trẻ nhỏ hả?!"
+  },
+  {
+    "id": "c03",
+    "actor_id": "soi0",
+    "speaker": "Sói Xám",
+    "start": 9.55,
+    "speech_end": 13.153,
+    "speech_dur": 3.6027,
+    "file_end": 13.1527,
+    "viseme_count": 20,
+    "wav": "audio/part4/c03.wav",
+    "visemes": "audio/part4/c03.json",
+    "text": "Ối, Bác Kiểm Lâm! Tôi chừa rồi, tôi không dám bén mảng tới đây nữa đâu!"
+  },
+  {
+    "id": "c04",
+    "actor_id": "ba1",
+    "speaker": "Bà Ngoại",
+    "start": 15.85,
+    "speech_end": 19.706,
+    "speech_dur": 3.8563,
+    "file_end": 19.706,
+    "viseme_count": 24,
+    "wav": "audio/part4/c04.wav",
+    "visemes": "audio/part4/c04.json",
+    "text": "May nhờ Bác Kiểm Lâm kịp mở cửa tủ cứu Bà! Cháu của Bà bình an là tốt rồi."
+  },
+  {
+    "id": "c05",
+    "actor_id": "khan_do1",
+    "speaker": "Khăn Đỏ",
+    "start": 21.8,
+    "speech_end": 25.416,
+    "speech_dur": 3.616,
+    "file_end": 29.9,
+    "viseme_count": 19,
+    "wav": "audio/part4/c05.wav",
+    "visemes": "audio/part4/c05.json",
+    "text": "Từ nay cháu xin nhớ kỹ lời Mẹ dặn, không la cà hay nghe lời người lạ nữa ạ!"
+  }
+]

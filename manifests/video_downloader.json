@@ -1,0 +1,78 @@
+{
+  "id": "video_downloader",
+  "name": "nZ VideoDownloader",
+  "tagline": "Tải video Douyin không logo, MP4/MP3 chất lượng gốc & tự động Cookie khi cần",
+  "description": "Ứng dụng tải video Douyin không logo (video, bộ ảnh slide, tách nhạc MP3 có metadata) và hỗ trợ đa nền tảng (TikTok, YouTube, Bilibili...) qua yt-dlp. Tích hợp cơ chế tự động trích xuất Cookie từ trình duyệt khi cần, tải hàng loạt theo hàng đợi với giao diện PySide6 hiện đại và lệnh CLI `nzdl`.",
+  "category": "Video & Media",
+  "version": "1.0.0",
+  "zero_cuda": true,
+  "probe_imports": ["PySide6", "yt_dlp", "httpx", "mutagen"],
+  "ai_env_keys": [],
+  "accent": "#06b6d4",
+  "source_dir": "nZ_VideoDownloader",
+  "icon": "assets/logo.png",
+  "runtime": "python",
+  "shared_packs": [
+    "py-core",
+    "media-kit",
+    "ui-pyside6"
+  ],
+  "app_packages": [
+    "yt-dlp>=2025.1.1",
+    "httpx>=0.27.0",
+    "mutagen>=1.47.0"
+  ],
+  "components": [
+    {
+      "id": "gui",
+      "label": "Ứng dụng Desktop (PySide6)",
+      "description": "Giao diện dán link đơn/hàng loạt, chọn MP4/MP3/Bộ ảnh, quản lý Cookie tự động và hàng đợi tải",
+      "default": true,
+      "required": true
+    },
+    {
+      "id": "cli",
+      "label": "Lệnh dòng lệnh (nzdl)",
+      "description": "Tạo lệnh `nzdl` trong bin/ để tải nhanh MP4/MP3 từ terminal",
+      "default": true,
+      "required": false
+    },
+    {
+      "id": "shortcut",
+      "label": "Lối tắt ngoài Desktop",
+      "description": "Tạo biểu tượng nZ VideoDownloader trên màn hình Desktop",
+      "default": false,
+      "required": false
+    }
+  ],
+  "exclude_copy": [
+    ".git",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "data",
+    "output",
+    "build",
+    "dist",
+    "tests"
+  ],
+  "data_mode": "junction",
+  "data_junctions": [
+    "data",
+    "output"
+  ],
+  "seed_data_dirs": [
+    "data",
+    "output"
+  ],
+  "launch": {
+    "type": "python",
+    "entry": "app.py",
+    "windowed": true
+  },
+  "cli_shim": {
+    "name": "nzdl",
+    "type": "python",
+    "entry": "cli.py"
+  }
+}

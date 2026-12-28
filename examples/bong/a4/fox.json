@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "size": [
+    340,
+    466
+  ],
+  "anchor": [
+    182,
+    466
+  ],
+  "poses": {
+    "p0": {
+      "image": "fox0.png",
+      "face": [
+        192,
+        214
+      ]
+    },
+    "p1": {
+      "image": "fox1.png",
+      "face": [
+        192,
+        218
+      ]
+    },
+    "p2": {
+      "image": "fox2.png",
+      "face": [
+        192,
+        214
+      ]
+    },
+    "p3": {
+      "image": "fox3.png",
+      "face": [
+        192,
+        211
+      ]
+    }
+  },
+  "actions": {
+    "idle": {
+      "poses": [
+        "p0",
+        "p1",
+        "p2",
+        "p3"
+      ],
+      "cycle_s": 1.68
+    }
+  },
+  "eyes": {
+    "offset": [
+      -80,
+      -22
+    ],
+    "open": "eyes.png",
+    "closed": "blink.png"
+  },
+  "mouth": {
+    "offset": [
+      -23,
+      24
+    ],
+    "closed": "closed.png",
+    "half": "half.png",
+    "open": "open.png"
+  },
+  "expressions": {
+    "happy": {
+      "eyes": {
+        "open": "happy.png"
+      }
+    }
+  }
+}

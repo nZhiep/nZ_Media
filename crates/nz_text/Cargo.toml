@@ -1,0 +1,12 @@
+[package]
+name = "nz_text"
+description = "Vẽ chữ tiếng Việt (cosmic-text/swash đúng GPOS), viền, bóng, hộp nền, karaoke từ SRT."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nz_core = { path = "../nz_core" }
+nz_image = { path = "../nz_image" }
+cosmic-text = "0.14"
+rayon = "1.12"

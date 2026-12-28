@@ -1,0 +1,26 @@
+{
+  "video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "video_bitrate_kbps": 7000
+  },
+  "output": "../../out/Bong-base.mp4",
+  "scenes": [
+    {
+      "image": "meadow.png",
+      "duration": 8
+    }
+  ],
+  "audio": {
+    "voice": "bong.wav"
+  },
+  "captions": {
+    "srt": "bong.srt",
+    "font": "Arial",
+    "size_px": 52,
+    "y": 0.958,
+    "backdrop": true,
+    "karaoke": false
+  }
+}

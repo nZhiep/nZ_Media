@@ -1,0 +1,19 @@
+1
+00:00:01,200 --> 00:00:04,900
+Sói Xám: Chào cô bé quàng khăn đỏ! Cháu mang giỏ gì thơm thế, đi đâu một mình vậy?
+
+2
+00:00:05,320 --> 00:00:08,661
+Khăn Đỏ: Cháu mang bánh táo sang biếu Bà Ngoại ở ngôi nhà gỗ dưới gốc sồi cuối đường ạ!
+
+3
+00:00:09,081 --> 00:00:13,565
+Sói Xám: Ồ, bên đồi kia có bao nhiêu hoa cúc vàng đẹp lắm, cháu hái tặng Bà một bó đi!
+
+4
+00:00:17,100 --> 00:00:20,207
+Khăn Đỏ: Oa, đồi hoa rực rỡ quá! Mình hái nhanh một bó nhỏ chắc không muộn đâu!
+
+5
+00:00:23,200 --> 00:00:26,707
+Sói Xám: Hì hì, cứ mải hái hoa đi nhé, ta chạy đường tắt đến nhà Bà trước đây!

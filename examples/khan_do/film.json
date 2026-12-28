@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "output": "../../out/khan_do/Khan-Do-2p.mp4",
+  "audio": "../../out/khan_do/master_mix.wav",
+  "shots": [
+    "../../out/khan_do/part1.mp4",
+    "../../out/khan_do/part2.mp4",
+    "../../out/khan_do/part3.mp4",
+    "../../out/khan_do/part4.mp4"
+  ]
+}

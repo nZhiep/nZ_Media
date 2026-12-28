@@ -1,0 +1,13 @@
+[package]
+name = "nz_audio"
+description = "DSP âm thanh thuần Rust: WAV, cắt lặng, LUFS, EQ, compressor, ducking."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nz_core = { path = "../nz_core" }
+hound = "3.5"
+ebur128 = "0.1"
+rubato = "5"
+symphonia = { version = "0.6", default-features = false, features = ["mp3"] }

@@ -1,0 +1,27 @@
+[package]
+name = "nz_cli"
+description = "nzm.exe: một file chạy duy nhất cho nZ_Media (check, dry-run, run, schema, info, bench)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "nz_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "nzm"
+path = "src/main.rs"
+
+[dependencies]
+nz_ai = { path = "../nz_ai" }
+nz_core = { path = "../nz_core" }
+nz_audio = { path = "../nz_audio" }
+nz_recipe = { path = "../nz_recipe" }
+nz_timeline = { path = "../nz_timeline" }
+nz_videoio_mf = { path = "../nz_videoio_mf" }
+nz_scan = { path = "../nz_scan" }
+serde_json = "1"
+
+[dev-dependencies]
+nz_image = { path = "../nz_image" }

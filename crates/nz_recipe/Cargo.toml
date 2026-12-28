@@ -1,0 +1,12 @@
+[package]
+name = "nz_recipe"
+description = "Recipe JSON (AI-first): sổ đăng ký op, JSON Schema, kiểm lỗi có gợi ý sửa, dry-run."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nz_core = { path = "../nz_core" }
+nz_audio = { path = "../nz_audio" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

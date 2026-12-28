@@ -1,0 +1,15 @@
+Kho: một thư mục dự án chứa dữ liệu dạng file.
+
+<thư mục kho>/
+  kho.json            tên kho, cài đặt
+  luat.json           loại bản ghi, trường, ràng buộc (xem luat.py)
+  du-lieu/<loai>/     bản ghi: <ma>.md | <ma>.json | lo-0001.jsonl (loại "lo")
+  tep/                tệp đính kèm (ảnh, pdf…) — trường kiểu "file" trỏ vào đây
+  tap/                các tập đã đặt tên (danh sách mã)
+  .thung-rac/         bản ghi đã xóa (khôi phục được)
+  .nzk/               chỉ mục + nhật ký ghi (máy tự quản lý, xóa đi sẽ tự dựng lại)
+
+Mã bản ghi: "<loai>/<ma>", ví dụ "nhan_vat/tran-an". Trong file viết liên kết là "@nhan_vat/tran-an",
+trong thân bài .md viết [[@nhan_vat/tran-an]] hoặc [[@nhan_vat/tran-an|An]].
+
+Mở bằng app nZ SQL 2, hoặc sửa tay file trong du-lieu/ khi app đang tắt.

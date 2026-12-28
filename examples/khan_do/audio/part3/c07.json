@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "manual": [],
+  "aligned": [
+    {
+      "start": 0.04,
+      "end": 0.26,
+      "shape": "round"
+    },
+    {
+      "start": 0.37,
+      "end": 0.53,
+      "shape": "round"
+    },
+    {
+      "start": 0.55,
+      "end": 0.61,
+      "shape": "flat"
+    },
+    {
+      "start": 0.62,
+      "end": 0.675,
+      "shape": "closed"
+    },
+    {
+      "start": 0.69,
+      "end": 0.79,
+      "shape": "open"
+    },
+    {
+      "start": 0.89,
+      "end": 1.03,
+      "shape": "round"
+    },
+    {
+      "start": 1.05,
+      "end": 1.12,
+      "shape": "round"
+    },
+    {
+      "start": 1.14,
+      "end": 1.31,
+      "shape": "flat"
+    },
+    {
+      "start": 1.38,
+      "end": 1.46,
+      "shape": "round"
+    },
+    {
+      "start": 1.51,
+      "end": 1.61,
+      "shape": "open"
+    },
+    {
+      "start": 1.63,
+      "end": 1.79,
+      "shape": "round"
+    },
+    {
+      "start": 1.85,
+      "end": 2.01,
+      "shape": "open"
+    },
+    {
+      "start": 2.03,
+      "end": 2.23,
+      "shape": "flat"
+    }
+  ]
+}

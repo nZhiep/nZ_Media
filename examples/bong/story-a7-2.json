@@ -1,0 +1,182 @@
+{
+  "video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "video_bitrate_kbps": 7000
+  },
+  "output": "../../out/Bong-A7-2.mp4",
+  "scenes": [
+    {
+      "image": "meadow.png",
+      "duration": 5.4
+    },
+    {
+      "image": "a6/park.png",
+      "duration": 5.6,
+      "transition_in": {
+        "type": "slide_left",
+        "duration": 0.6
+      }
+    }
+  ],
+  "animation": {
+    "version": 1,
+    "seed": 17,
+    "actors": [
+      {
+        "id": "bong",
+        "rig": "a6/bong.json",
+        "start": 0,
+        "end": 10.4,
+        "path": [
+          [
+            0,
+            574,
+            900
+          ]
+        ],
+        "facing": "right",
+        "actions": [
+          {
+            "name": "wave",
+            "start": 0.14,
+            "end": 2.14
+          },
+          {
+            "name": "jump",
+            "start": 2.81,
+            "end": 4.21
+          },
+          {
+            "name": "nod",
+            "start": 4.56,
+            "end": 6.16
+          },
+          {
+            "name": "wave",
+            "start": 8.26,
+            "end": 10.26
+          }
+        ],
+        "blink": {
+          "mode": "auto"
+        },
+        "expressions": [
+          {
+            "t": 7.82,
+            "name": "happy"
+          },
+          {
+            "t": 8.61,
+            "name": "default"
+          }
+        ]
+      },
+      {
+        "id": "gau",
+        "rig": "a6/gau.json",
+        "start": 0,
+        "end": 10.4,
+        "path": [
+          [
+            0,
+            1346,
+            900
+          ]
+        ],
+        "facing": "left",
+        "actions": [
+          {
+            "name": "wave",
+            "start": 0.73,
+            "end": 2.73
+          },
+          {
+            "name": "nod",
+            "start": 3.32,
+            "end": 4.92
+          },
+          {
+            "name": "jump",
+            "start": 6.29,
+            "end": 7.69
+          },
+          {
+            "name": "wave",
+            "start": 8.31,
+            "end": 10.31
+          }
+        ],
+        "blink": {
+          "mode": "auto"
+        },
+        "expressions": [
+          {
+            "t": 7.82,
+            "name": "happy"
+          },
+          {
+            "t": 8.61,
+            "name": "default"
+          }
+        ]
+      }
+    ]
+  },
+  "audio": {
+    "clips": [
+      {
+        "actor_id": "bong",
+        "file": "a6/say0.wav",
+        "start": 0.35,
+        "visemes": "a6/say0.json"
+      },
+      {
+        "actor_id": "gau",
+        "file": "a6/say1.wav",
+        "start": 1.57,
+        "visemes": "a6/say1.json"
+      },
+      {
+        "actor_id": "gau",
+        "file": "a6/say5.wav",
+        "start": 2.48,
+        "visemes": "a6/say5.json"
+      },
+      {
+        "actor_id": "bong",
+        "file": "a6/say6.wav",
+        "start": 4.52,
+        "visemes": "a6/say6.json"
+      },
+      {
+        "actor_id": "gau",
+        "file": "a6/say7.wav",
+        "start": 5.77,
+        "visemes": "a6/say7.json"
+      },
+      {
+        "actor_id": "bong",
+        "file": "a6/say8.wav",
+        "start": 7.92,
+        "visemes": "a6/say8.json"
+      },
+      {
+        "actor_id": "gau",
+        "file": "a6/say9.wav",
+        "start": 8.81,
+        "visemes": "a6/say9.json"
+      }
+    ]
+  },
+  "captions": {
+    "srt": "a7/tap-2.srt",
+    "font": "Arial",
+    "size_px": 52,
+    "y": 0.954,
+    "backdrop": true,
+    "karaoke": false
+  },
+  "name": "Bông và Gấu · Một, hai, ba, nhảy!"
+}

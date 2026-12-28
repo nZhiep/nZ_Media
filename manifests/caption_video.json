@@ -1,0 +1,74 @@
+{
+  "id": "caption_video",
+  "name": "nZ CaptionVideo",
+  "tagline": "Nhận dạng lời nói AI tiếng Việt, tách nhạc nền & tạo/lồng phụ đề video (Zero-CUDA nzm)",
+  "description": "Tự động chuyển giọng nói trong video thành phụ đề bằng nzm transcribe (whisper.cpp, 0% CUDA), phân loại lời nói/hát/nhạc bằng YAMNet DirectML, tách giọng MDX-Net DirectML, chỉnh kiểu chữ TikTok/Karaoke/Movie bằng PySide6. Vẫn giữ tùy chọn quay lại faster-whisper/Demucs qua =legacy.",
+  "zero_cuda": true,
+  "probe_imports": ["PySide6", "numpy", "imageio_ffmpeg"],
+  "ai_env_keys": ["NZ_CAPTION_ASR", "NZ_CAPTION_SEPARATE", "NZ_CAPTION_CLASSIFY"],
+  "category": "Video & Media",
+  "version": "1.1.0",
+  "accent": "#a855f7",
+  "source_dir": "nZ_CaptionVideo",
+  "icon": "assets/logo_256.png",
+  "runtime": "python",
+  "shared_packs": ["py-core", "ai-nlp", "media-kit", "ui-pyside6"],
+  "gpu_pack": "ai-torch-cu128",
+  "cpu_pack": "ai-torch-cpu",
+  "app_packages": [
+    "faster-whisper>=1.2.1",
+    "ctranslate2>=4.9",
+    "demucs>=4.1"
+  ],
+  "components": [
+    {
+      "id": "gui",
+      "label": "Ứng dụng Desktop (PySide6)",
+      "description": "Trình chỉnh sửa phụ đề & xem trước trực quan bằng Qt6",
+      "default": true,
+      "required": true
+    },
+    {
+      "id": "cli",
+      "label": "Lệnh dòng lệnh (nzcap)",
+      "description": "Cho phép chạy tự động `nzcap run video.mp4` từ terminal",
+      "default": true,
+      "required": false
+    },
+    {
+      "id": "nzm",
+      "label": "Khắc phụ đề bằng nzm (luồng mới)",
+      "description": "Cài kèm nZ Media (nzm) để chọn bộ dựng nzm: dựng khung + khắc phụ đề trên GPU (D3D11), mã hóa H.264 phần cứng trực tiếp. Luồng FFmpeg + ASS hiện tại vẫn giữ và chuyển qua lại trong tab Xuất (mục Bộ dựng video). Không cài được thì app vẫn dùng luồng hiện tại",
+      "default": true,
+      "required": false,
+      "packs": ["nz-media"]
+    },
+    {
+      "id": "gpu",
+      "label": "Tăng tốc GPU NVIDIA CUDA 12.8",
+      "description": "Dùng chung gói PyTorch CUDA + cuBLAS/cuDNN của hệ thống tổng (nhanh hơn CPU 10-20x)",
+      "default": true,
+      "required": false,
+      "requires_gpu": true
+    },
+    {
+      "id": "shortcut",
+      "label": "Lối tắt ngoài Desktop",
+      "description": "Tạo biểu tượng nZ CaptionVideo trên màn hình Desktop",
+      "default": false,
+      "required": false
+    }
+  ],
+  "exclude_copy": [".git", ".venv", "venv", "__pycache__", "build", "dist", "release", ".github", "samples"],
+  "data_mode": "appdata",
+  "launch": {
+    "type": "python",
+    "entry": "app.py",
+    "windowed": true
+  },
+  "cli_shim": {
+    "name": "nzcap",
+    "type": "python",
+    "entry": "cli.py"
+  }
+}

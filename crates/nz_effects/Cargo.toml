@@ -1,0 +1,13 @@
+[package]
+name = "nz_effects"
+description = "Hiệu ứng chuyển cảnh (fade/slide/zoom/glitch), Ken Burns và rung khung cho nZ_Media."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nz_core = { path = "../nz_core" }
+rayon = "1.12"
+
+[dev-dependencies]
+nz_image = { path = "../nz_image" }

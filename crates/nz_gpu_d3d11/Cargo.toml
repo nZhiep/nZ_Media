@@ -1,0 +1,26 @@
+[package]
+name = "nz_gpu_d3d11"
+description = "Nền tảng tăng tốc GPU Windows (Direct3D 11 + HLSL Compute Shader) dùng chung cho nZ_Media."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nz_core = { path = "../nz_core" }
+
+[dev-dependencies]
+nz_effects = { path = "../nz_effects" }
+nz_image = { path = "../nz_image" }
+nz_videoio_mf = { path = "../nz_videoio_mf" }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Direct3D_Fxc",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Com",
+] }

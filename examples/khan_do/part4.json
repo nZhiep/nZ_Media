@@ -1,0 +1,440 @@
+{
+  "name": "Cô Bé Quàng Khăn Đỏ — Đợt 4 (1:30–2:00): Bác Kiểm Lâm Giải Cứu & Tiệc Trà Bên Bà Ngoại",
+  "output": "../../out/khan_do/part4.mp4",
+  "video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "video_bitrate_kbps": 7000,
+    "audio_bitrate_kbps": 160
+  },
+  "scenes": [
+    {
+      "image": "assets/backgrounds/06_phong_ba.png",
+      "duration": 15.2,
+      "fit": "cover",
+      "effects": [
+        {
+          "op": "fade_in",
+          "duration": 0.35,
+          "color": "#000000"
+        },
+        {
+          "op": "camera_shake",
+          "amplitude_px": 11.0,
+          "start": 0.25,
+          "duration": 0.45
+        },
+        {
+          "op": "camera_shake",
+          "amplitude_px": 12.0,
+          "start": 4.8,
+          "duration": 0.45
+        }
+      ]
+    },
+    {
+      "image": "assets/backgrounds/07_ban_tra.png",
+      "duration": 15.6,
+      "fit": "cover",
+      "transition_in": {
+        "type": "fade",
+        "duration": 0.8
+      },
+      "effects": [
+        {
+          "op": "ken_burns",
+          "start_scale": 1.04,
+          "end_scale": 1.0,
+          "from_x": 0.5,
+          "from_y": 0.5,
+          "to_x": 0.5,
+          "to_y": 0.5
+        },
+        {
+          "op": "fade_out",
+          "duration": 0.85,
+          "color": "#000000"
+        }
+      ]
+    }
+  ],
+  "audio": {
+    "clips": [
+      {
+        "actor_id": "khan_do0",
+        "start": 0.45,
+        "file": "audio/part4/c01.wav",
+        "visemes": "audio/part4/c01.json"
+      },
+      {
+        "actor_id": "kiem_lam0",
+        "start": 4.85,
+        "file": "audio/part4/c02.wav",
+        "visemes": "audio/part4/c02.json"
+      },
+      {
+        "actor_id": "soi0",
+        "start": 9.55,
+        "file": "audio/part4/c03.wav",
+        "visemes": "audio/part4/c03.json"
+      },
+      {
+        "actor_id": "ba1",
+        "start": 15.85,
+        "file": "audio/part4/c04.wav",
+        "visemes": "audio/part4/c04.json"
+      },
+      {
+        "actor_id": "khan_do1",
+        "start": 21.8,
+        "file": "audio/part4/c05.wav",
+        "visemes": "audio/part4/c05.json"
+      }
+    ],
+    "pipeline": [
+      {
+        "op": "audio_voice_polish",
+        "trim_silence": false,
+        "target_lufs": -16.0
+      },
+      {
+        "op": "audio_bgm_ducking",
+        "file": "assets/bgm/bgm_vui_tuoi.wav",
+        "bgm_gain_db": -9.0,
+        "duck_db": -12.0,
+        "loop": true
+      }
+    ]
+  },
+  "captions": {
+    "srt": "audio/part4/part4.srt",
+    "font": "C:\\Windows\\Fonts\\arialbd.ttf",
+    "size_px": 44,
+    "color": "#FFFFFF",
+    "stroke_px": 4,
+    "y": 0.955,
+    "max_width": 0.9,
+    "backdrop": true,
+    "karaoke": false
+  },
+  "animation": {
+    "version": 1,
+    "seed": 2029,
+    "actors": [
+      {
+        "id": "khan_do0",
+        "rig": "assets/rigs/khan_do/rig.json",
+        "scene": 0,
+        "z": 4,
+        "start": 0.0,
+        "end": 15.2,
+        "scale": 0.76,
+        "facing": "right",
+        "path": [
+          [
+            0.0,
+            560,
+            902
+          ],
+          [
+            1.2,
+            415,
+            902
+          ],
+          [
+            3.8,
+            415,
+            902
+          ],
+          [
+            4.8,
+            345,
+            902
+          ]
+        ],
+        "actions": [
+          {
+            "name": "scared",
+            "start": 0.0,
+            "end": 4.8
+          },
+          {
+            "name": "wave",
+            "start": 11.4,
+            "end": 13.4
+          }
+        ],
+        "expressions": [
+          {
+            "t": 0.0,
+            "name": "scared"
+          },
+          {
+            "t": 4.8,
+            "name": "surprised"
+          },
+          {
+            "t": 11.0,
+            "name": "happy"
+          }
+        ],
+        "blink": {
+          "mode": "auto",
+          "at": [
+            2.4,
+            7.2,
+            12.6
+          ]
+        }
+      },
+      {
+        "id": "soi0",
+        "rig": "assets/rigs/soi/rig.json",
+        "scene": 0,
+        "z": 5,
+        "start": 0.0,
+        "end": 15.2,
+        "scale": 0.86,
+        "facing": "auto",
+        "path": [
+          [
+            0.0,
+            1360,
+            902
+          ],
+          [
+            2.4,
+            1140,
+            902
+          ],
+          [
+            10.2,
+            1135,
+            902
+          ],
+          [
+            14.0,
+            2140,
+            902
+          ]
+        ],
+        "actions": [
+          {
+            "name": "walk",
+            "start": 0.0,
+            "end": 2.4
+          },
+          {
+            "name": "scared",
+            "start": 9.4,
+            "end": 10.2
+          },
+          {
+            "name": "run",
+            "start": 10.2,
+            "end": 14.0
+          }
+        ],
+        "expressions": [
+          {
+            "t": 0.0,
+            "name": "happy"
+          },
+          {
+            "t": 4.8,
+            "name": "scared"
+          }
+        ],
+        "blink": {
+          "mode": "auto",
+          "at": [
+            2.0,
+            6.8
+          ]
+        }
+      },
+      {
+        "id": "kiem_lam0",
+        "rig": "assets/rigs/bac_kiem_lam/rig.json",
+        "scene": 0,
+        "z": 7,
+        "start": 0.0,
+        "end": 15.2,
+        "scale": 0.88,
+        "facing": "right",
+        "path": [
+          [
+            0.0,
+            -220,
+            900
+          ],
+          [
+            3.8,
+            -180,
+            900
+          ],
+          [
+            4.8,
+            715,
+            900
+          ]
+        ],
+        "actions": [
+          {
+            "name": "run",
+            "start": 3.8,
+            "end": 4.8
+          },
+          {
+            "name": "point",
+            "start": 5.0,
+            "end": 6.8
+          },
+          {
+            "name": "nod",
+            "start": 11.6,
+            "end": 13.2
+          }
+        ],
+        "expressions": [
+          {
+            "t": 11.2,
+            "name": "happy"
+          }
+        ],
+        "blink": {
+          "mode": "auto",
+          "at": [
+            7.5,
+            12.2
+          ]
+        }
+      },
+      {
+        "id": "kiem_lam1",
+        "rig": "assets/rigs/bac_kiem_lam/rig.json",
+        "scene": 1,
+        "z": 4,
+        "start": 14.4,
+        "end": 30.0,
+        "scale": 0.86,
+        "facing": "right",
+        "path": [
+          [
+            14.4,
+            340,
+            884
+          ]
+        ],
+        "actions": [
+          {
+            "name": "nod",
+            "start": 17.05,
+            "end": 18.65
+          },
+          {
+            "name": "wave",
+            "start": 25.12,
+            "end": 27.12
+          }
+        ],
+        "expressions": [
+          {
+            "t": 14.7,
+            "name": "happy"
+          }
+        ],
+        "blink": {
+          "mode": "auto",
+          "at": [
+            17.8,
+            23.4,
+            28.0
+          ]
+        }
+      },
+      {
+        "id": "khan_do1",
+        "rig": "assets/rigs/khan_do/rig.json",
+        "scene": 1,
+        "z": 6,
+        "start": 14.4,
+        "end": 30.0,
+        "scale": 0.76,
+        "facing": "right",
+        "path": [
+          [
+            14.4,
+            635,
+            888
+          ]
+        ],
+        "actions": [
+          {
+            "name": "nod",
+            "start": 22.15,
+            "end": 23.75
+          },
+          {
+            "name": "wave",
+            "start": 25.12,
+            "end": 27.12
+          }
+        ],
+        "expressions": [
+          {
+            "t": 14.6,
+            "name": "happy"
+          }
+        ],
+        "blink": {
+          "mode": "auto",
+          "at": [
+            18.5,
+            24.2,
+            28.4
+          ]
+        }
+      },
+      {
+        "id": "ba1",
+        "rig": "assets/rigs/ba/rig.json",
+        "scene": 1,
+        "z": 5,
+        "start": 14.4,
+        "end": 30.0,
+        "scale": 0.86,
+        "facing": "left",
+        "path": [
+          [
+            14.4,
+            1435,
+            886
+          ]
+        ],
+        "actions": [
+          {
+            "name": "wave",
+            "start": 25.12,
+            "end": 29.85
+          }
+        ],
+        "expressions": [
+          {
+            "t": 17.65,
+            "name": "happy"
+          }
+        ],
+        "blink": {
+          "mode": "auto",
+          "at": [
+            17.0,
+            22.6,
+            27.5
+          ]
+        }
+      }
+    ]
+  }
+}

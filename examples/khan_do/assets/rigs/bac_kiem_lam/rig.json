@@ -1,0 +1,311 @@
+{
+  "version": 1,
+  "size": [
+    640,
+    890
+  ],
+  "anchor": [
+    320,
+    825
+  ],
+  "poses": {
+    "rest": {
+      "image": "blank.png",
+      "face": [
+        328,
+        490
+      ]
+    }
+  },
+  "actions": {
+    "idle": {
+      "poses": [
+        "rest"
+      ]
+    }
+  },
+  "eyes": {
+    "offset": [
+      -88,
+      -32
+    ],
+    "open": "eyes.png",
+    "closed": "shut.png"
+  },
+  "mouth": {
+    "offset": [
+      -32,
+      27
+    ],
+    "closed": "closed.png",
+    "half": "half.png",
+    "open": "open.png",
+    "round": "round.png",
+    "flat": "flat.png"
+  },
+  "expressions": {
+    "happy": {
+      "eyes": {
+        "open": "happy.png"
+      }
+    },
+    "surprised": {
+      "eyes": {
+        "open": "surprised.png"
+      }
+    }
+  },
+  "skeleton": {
+    "library": "../motions.json",
+    "face_bone": "head",
+    "bones": [
+      {
+        "id": "shadow",
+        "at": [
+          320,
+          827
+        ],
+        "pivot": [
+          147,
+          18
+        ],
+        "image": "shadow.png",
+        "z": -5
+      },
+      {
+        "id": "root",
+        "parent": null,
+        "at": [
+          320,
+          700
+        ],
+        "pivot": [
+          0,
+          0
+        ],
+        "image": null,
+        "z": 0,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "legL",
+        "parent": "root",
+        "at": [
+          -36,
+          0
+        ],
+        "pivot": [
+          44,
+          37
+        ],
+        "image": "kl-thigh.png",
+        "z": 1,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "kneeL",
+        "parent": "legL",
+        "at": [
+          0,
+          56
+        ],
+        "pivot": [
+          43,
+          36
+        ],
+        "image": "kl-shin.png",
+        "z": 2,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "footL",
+        "parent": "kneeL",
+        "at": [
+          0,
+          56
+        ],
+        "pivot": [
+          40,
+          37
+        ],
+        "image": "kl-bootL.png",
+        "z": 3,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "legR",
+        "parent": "root",
+        "at": [
+          36,
+          0
+        ],
+        "pivot": [
+          44,
+          37
+        ],
+        "image": "kl-thigh.png",
+        "z": 4,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "kneeR",
+        "parent": "legR",
+        "at": [
+          0,
+          56
+        ],
+        "pivot": [
+          43,
+          36
+        ],
+        "image": "kl-shin.png",
+        "z": 5,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "footR",
+        "parent": "kneeR",
+        "at": [
+          0,
+          56
+        ],
+        "pivot": [
+          40,
+          37
+        ],
+        "image": "kl-bootR.png",
+        "z": 6,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "chest",
+        "parent": "root",
+        "at": [
+          0,
+          0
+        ],
+        "pivot": [
+          122,
+          177
+        ],
+        "image": "kl-body.png",
+        "z": 10,
+        "limits": [
+          -25,
+          25
+        ]
+      },
+      {
+        "id": "armL",
+        "parent": "chest",
+        "at": [
+          -68,
+          -86
+        ],
+        "pivot": [
+          43,
+          35
+        ],
+        "image": "kl-upper.png",
+        "z": 14,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "handL",
+        "parent": "armL",
+        "at": [
+          0,
+          62
+        ],
+        "pivot": [
+          65,
+          62
+        ],
+        "image": "kl-hand-staff.png",
+        "z": 15,
+        "limits": [
+          -120,
+          120
+        ]
+      },
+      {
+        "id": "head",
+        "parent": "chest",
+        "at": [
+          0,
+          -120
+        ],
+        "pivot": [
+          160,
+          300
+        ],
+        "image": "kl-head.png",
+        "z": 20,
+        "limits": [
+          -28,
+          28
+        ]
+      },
+      {
+        "id": "armR",
+        "parent": "chest",
+        "at": [
+          68,
+          -86
+        ],
+        "pivot": [
+          43,
+          35
+        ],
+        "image": "kl-upper.png",
+        "z": 22,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "handR",
+        "parent": "armR",
+        "at": [
+          0,
+          62
+        ],
+        "pivot": [
+          42,
+          32
+        ],
+        "image": "kl-hand.png",
+        "z": 23,
+        "limits": [
+          -120,
+          120
+        ]
+      }
+    ]
+  }
+}

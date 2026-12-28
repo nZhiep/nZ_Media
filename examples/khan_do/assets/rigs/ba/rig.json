@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "size": [
+    520,
+    880
+  ],
+  "anchor": [
+    260,
+    835
+  ],
+  "poses": {
+    "rest": {
+      "image": "rest.png",
+      "face": [
+        266,
+        290
+      ]
+    },
+    "inhale": {
+      "image": "inhale.png",
+      "face": [
+        266,
+        286
+      ]
+    },
+    "wave1": {
+      "image": "wave1.png",
+      "face": [
+        266,
+        288
+      ]
+    },
+    "wave2": {
+      "image": "wave2.png",
+      "face": [
+        266,
+        288
+      ]
+    }
+  },
+  "actions": {
+    "idle": {
+      "poses": [
+        "rest",
+        "inhale"
+      ],
+      "cycle_s": 2.3
+    },
+    "wave": {
+      "poses": [
+        "wave1",
+        "wave2"
+      ],
+      "cycle_s": 0.7
+    }
+  },
+  "eyes": {
+    "offset": [
+      -88,
+      -28
+    ],
+    "open": "eyes.png",
+    "closed": "shut.png"
+  },
+  "mouth": {
+    "offset": [
+      -32,
+      22
+    ],
+    "closed": "closed.png",
+    "half": "half.png",
+    "open": "open.png",
+    "round": "round.png",
+    "flat": "flat.png"
+  },
+  "expressions": {
+    "happy": {
+      "eyes": {
+        "open": "happy.png"
+      }
+    }
+  }
+}

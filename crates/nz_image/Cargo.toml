@@ -1,0 +1,13 @@
+[package]
+name = "nz_image"
+description = "Đọc/ghi PNG/JPG và bộ lọc ảnh CPU đa luồng (rayon) cho nZ_Media."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nz_core = { path = "../nz_core" }
+rayon = "1.12"
+png = "0.18"
+zune-jpeg = "0.5"
+jpeg-encoder = "0.7"

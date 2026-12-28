@@ -1,0 +1,85 @@
+{
+  "video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "video_bitrate_kbps": 7000
+  },
+  "output": "../../out/Bong-A3.mp4",
+  "scenes": [
+    {
+      "image": "meadow.png",
+      "duration": 8
+    }
+  ],
+  "audio": {
+    "voice": "voice-a2.wav"
+  },
+  "captions": {
+    "srt": "voice-a2.srt",
+    "font": "Arial",
+    "size_px": 54,
+    "y": 0.958,
+    "backdrop": true,
+    "karaoke": false
+  },
+  "animation": {
+    "version": 1,
+    "seed": 17,
+    "actors": [
+      {
+        "id": "bong",
+        "rig": "rig-a2.json",
+        "start": 0,
+        "end": 8,
+        "facing": "auto",
+        "path": [
+          [
+            0,
+            305,
+            921
+          ],
+          [
+            4,
+            1032,
+            921
+          ]
+        ],
+        "actions": [
+          {
+            "name": "walk",
+            "start": 0,
+            "end": 4
+          }
+        ],
+        "blink": {
+          "mode": "auto",
+          "at": [
+            1.5,
+            4.2
+          ]
+        },
+        "expressions": [
+          {
+            "t": 2.3,
+            "name": "happy"
+          },
+          {
+            "t": 3.25,
+            "name": "default"
+          },
+          {
+            "t": 7.5,
+            "name": "happy"
+          }
+        ],
+        "lip_sync": {
+          "mode": "adaptive",
+          "start": 0.35,
+          "end": 7.65
+        },
+        "scale": 1.42
+      }
+    ]
+  }
+}

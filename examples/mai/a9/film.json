@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "output": "../../../out/Mai-A9.mp4",
+  "audio": "mix.wav",
+  "shots": [
+    "shots/room.mp4",
+    "shots/rush.mp4",
+    "shots/brush.mp4",
+    "shots/pack.mp4",
+    "shots/shoes.mp4",
+    "shots/street.mp4",
+    "shots/arrive.mp4",
+    "shots/finale.mp4"
+  ]
+}

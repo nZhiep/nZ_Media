@@ -1,0 +1,306 @@
+{
+  "version": 1,
+  "size": [
+    640,
+    890
+  ],
+  "anchor": [
+    320,
+    825
+  ],
+  "poses": {
+    "rest": {
+      "image": "blank.png",
+      "face": [
+        328,
+        490
+      ]
+    }
+  },
+  "actions": {
+    "idle": {
+      "poses": [
+        "rest"
+      ]
+    }
+  },
+  "eyes": {
+    "offset": [
+      -88,
+      -23
+    ],
+    "open": "eyes.png",
+    "closed": "shut.png"
+  },
+  "mouth": {
+    "offset": [
+      -26,
+      25
+    ],
+    "closed": "closed.png",
+    "half": "half.png",
+    "open": "open.png",
+    "round": "round.png",
+    "flat": "flat.png"
+  },
+  "expressions": {
+    "happy": {
+      "eyes": {
+        "open": "happy.png"
+      }
+    }
+  },
+  "skeleton": {
+    "library": "motions.json",
+    "face_bone": "head",
+    "bones": [
+      {
+        "id": "root",
+        "parent": null,
+        "at": [
+          320,
+          700
+        ],
+        "pivot": [
+          0,
+          0
+        ],
+        "image": null,
+        "z": 0,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "chest",
+        "parent": "root",
+        "at": [
+          0,
+          0
+        ],
+        "pivot": [
+          117,
+          177
+        ],
+        "image": "bong-body.png",
+        "z": 10,
+        "limits": [
+          -22,
+          22
+        ]
+      },
+      {
+        "id": "head",
+        "parent": "chest",
+        "at": [
+          0,
+          -120
+        ],
+        "pivot": [
+          160,
+          300
+        ],
+        "image": "bong-head.png",
+        "z": 20,
+        "limits": [
+          -25,
+          25
+        ]
+      },
+      {
+        "id": "legL",
+        "parent": "root",
+        "at": [
+          -44,
+          0
+        ],
+        "pivot": [
+          43,
+          37
+        ],
+        "image": "bong-thigh.png",
+        "z": 1,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "kneeL",
+        "parent": "legL",
+        "at": [
+          0,
+          58
+        ],
+        "pivot": [
+          43,
+          36
+        ],
+        "image": "bong-shin.png",
+        "z": 2,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "footL",
+        "parent": "kneeL",
+        "at": [
+          0,
+          58
+        ],
+        "pivot": [
+          40,
+          37
+        ],
+        "image": "bong-shoeL.png",
+        "z": 3,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "armL",
+        "parent": "chest",
+        "at": [
+          -71,
+          -88
+        ],
+        "pivot": [
+          42,
+          35
+        ],
+        "image": "bong-upper.png",
+        "z": 11,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "handL",
+        "parent": "armL",
+        "at": [
+          0,
+          65
+        ],
+        "pivot": [
+          42,
+          32
+        ],
+        "image": "bong-paw.png",
+        "z": 12,
+        "limits": [
+          -110,
+          110
+        ]
+      },
+      {
+        "id": "legR",
+        "parent": "root",
+        "at": [
+          44,
+          0
+        ],
+        "pivot": [
+          43,
+          37
+        ],
+        "image": "bong-thigh.png",
+        "z": 1,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "kneeR",
+        "parent": "legR",
+        "at": [
+          0,
+          58
+        ],
+        "pivot": [
+          43,
+          36
+        ],
+        "image": "bong-shin.png",
+        "z": 2,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "footR",
+        "parent": "kneeR",
+        "at": [
+          0,
+          58
+        ],
+        "pivot": [
+          40,
+          37
+        ],
+        "image": "bong-shoeR.png",
+        "z": 3,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "armR",
+        "parent": "chest",
+        "at": [
+          71,
+          -88
+        ],
+        "pivot": [
+          42,
+          35
+        ],
+        "image": "bong-upper.png",
+        "z": 11,
+        "limits": [
+          -180,
+          180
+        ]
+      },
+      {
+        "id": "handR",
+        "parent": "armR",
+        "at": [
+          0,
+          65
+        ],
+        "pivot": [
+          42,
+          32
+        ],
+        "image": "bong-paw.png",
+        "z": 12,
+        "limits": [
+          -110,
+          110
+        ]
+      },
+      {
+        "id": "shadow",
+        "at": [
+          320,
+          827
+        ],
+        "pivot": [
+          147,
+          18
+        ],
+        "image": "shadow.png",
+        "z": -5
+      }
+    ]
+  }
+}

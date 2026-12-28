@@ -1,0 +1,74 @@
+name: Đóng gói & phát hành
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Kiểm tra phiên bản khớp tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart("v")
+          $code = python -c "import sys; sys.path.insert(0,'.'); from nzcap.config import APP_VERSION; print(APP_VERSION)"
+          if ($tag -ne $code) { throw "Tag v$tag khác APP_VERSION $code" }
+          "VERSION=$code" | Out-File -Append $env:GITHUB_ENV
+
+      - name: Cài thư viện (torch bản CPU — GPU dùng gói tải trong app)
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt pyinstaller edge-tts
+          python -m pip uninstall -y kernels
+
+      - name: Đóng gói (PyInstaller)
+        run: python -m PyInstaller packaging/nZ_CaptionVideo.spec --noconfirm --distpath dist --workpath build/pyi
+
+      - name: Tự kiểm tra bản đóng gói
+        shell: pwsh
+        run: |
+          python tools/make_sample.py samples
+          $p = Start-Process -FilePath "dist\nZ_CaptionVideo\nZ_CaptionVideo.exe" -Wait -PassThru `
+               -ArgumentList @("--selftest", "samples\test_vi.mp4", "samples\selftest_out.mp4", "--model", "tiny", "--log", "selftest.log")
+          Get-Content selftest.log | Select-String "SELFTEST"
+          if ($p.ExitCode -ne 0) { Get-Content selftest.log -Tail 60; throw "Selftest lỗi ($($p.ExitCode))" }
+
+      - name: Tạo file cài đặt (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          if (-not $env:VERSION) { $env:VERSION = python -c "import sys; sys.path.insert(0,'.'); from nzcap.config import APP_VERSION; print(APP_VERSION)" }
+          & $iscc "/DAppVersion=$env:VERSION" packaging\installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC lỗi" }
+          Get-ChildItem release | Format-Table Name, Length
+
+      - name: Lưu file cài (artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: nZ_CaptionVideo-setup
+          path: release/*.exe
+          retention-days: 14
+
+      - name: Đăng bản phát hành
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: nZ_CaptionVideo ${{ env.VERSION }}
+          body_path: packaging/RELEASE_NOTES.md
+          files: release/*.exe

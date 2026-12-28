@@ -1,0 +1,931 @@
+{
+  "version": 1,
+  "manual": [],
+  "aligned": [
+    {
+      "shape": "flat",
+      "start": 0.45932,
+      "end": 0.49415
+    },
+    {
+      "shape": "open",
+      "start": 0.727449,
+      "end": 0.797959
+    },
+    {
+      "shape": "open",
+      "start": 0.890839,
+      "end": 0.965748
+    },
+    {
+      "shape": "closed",
+      "start": 1.016939,
+      "end": 1.063379
+    },
+    {
+      "shape": "open",
+      "start": 1.063379,
+      "end": 1.133039
+    },
+    {
+      "shape": "closed",
+      "start": 1.852245,
+      "end": 1.94449
+    },
+    {
+      "shape": "flat",
+      "start": 1.94449,
+      "end": 2.001395
+    },
+    {
+      "shape": "open",
+      "start": 2.127619,
+      "end": 2.248299
+    },
+    {
+      "shape": "round",
+      "start": 2.371179,
+      "end": 2.473844
+    },
+    {
+      "shape": "closed",
+      "start": 2.525669,
+      "end": 2.648549
+    },
+    {
+      "shape": "open",
+      "start": 3.621043,
+      "end": 3.690703
+    },
+    {
+      "shape": "closed",
+      "start": 3.739047,
+      "end": 3.821122
+    },
+    {
+      "shape": "open",
+      "start": 3.821122,
+      "end": 3.938072
+    },
+    {
+      "shape": "flat",
+      "start": 4.127392,
+      "end": 4.213832
+    },
+    {
+      "shape": "flat",
+      "start": 4.40297,
+      "end": 4.449592
+    },
+    {
+      "shape": "round",
+      "start": 5.346327,
+      "end": 5.392767
+    },
+    {
+      "shape": "closed",
+      "start": 5.415987,
+      "end": 5.482721
+    },
+    {
+      "shape": "open",
+      "start": 5.482721,
+      "end": 5.562087
+    },
+    {
+      "shape": "round",
+      "start": 5.562087,
+      "end": 5.636916
+    },
+    {
+      "shape": "flat",
+      "start": 5.778776,
+      "end": 5.868266
+    },
+    {
+      "shape": "round",
+      "start": 5.868266,
+      "end": 5.905896
+    },
+    {
+      "shape": "round",
+      "start": 6.027415,
+      "end": 6.095216
+    },
+    {
+      "shape": "open",
+      "start": 6.095216,
+      "end": 6.214876
+    },
+    {
+      "shape": "open",
+      "start": 6.360545,
+      "end": 6.482449
+    },
+    {
+      "shape": "round",
+      "start": 6.482449,
+      "end": 6.530703
+    },
+    {
+      "shape": "round",
+      "start": 6.725012,
+      "end": 6.902495
+    },
+    {
+      "shape": "flat",
+      "start": 7.078594,
+      "end": 7.116803
+    },
+    {
+      "shape": "flat",
+      "start": 7.420272,
+      "end": 7.480454
+    },
+    {
+      "shape": "closed",
+      "start": 8.821519,
+      "end": 8.897959
+    },
+    {
+      "shape": "open",
+      "start": 9.022449,
+      "end": 9.098889
+    },
+    {
+      "shape": "flat",
+      "start": 9.379478,
+      "end": 9.409048
+    },
+    {
+      "shape": "flat",
+      "start": 9.545578,
+      "end": 9.616054
+    },
+    {
+      "shape": "closed",
+      "start": 9.616054,
+      "end": 9.655238
+    },
+    {
+      "shape": "round",
+      "start": 9.707517,
+      "end": 9.779728
+    },
+    {
+      "shape": "open",
+      "start": 9.779728,
+      "end": 10.015816
+    },
+    {
+      "shape": "round",
+      "start": 10.79288,
+      "end": 10.83932
+    },
+    {
+      "shape": "closed",
+      "start": 10.89576,
+      "end": 11.000839
+    },
+    {
+      "shape": "flat",
+      "start": 11.000839,
+      "end": 11.115079
+    },
+    {
+      "shape": "round",
+      "start": 11.328844,
+      "end": 11.441247
+    },
+    {
+      "shape": "flat",
+      "start": 11.614989,
+      "end": 11.667143
+    },
+    {
+      "shape": "closed",
+      "start": 11.667143,
+      "end": 11.706259
+    },
+    {
+      "shape": "flat",
+      "start": 11.900952,
+      "end": 12.052687
+    },
+    {
+      "shape": "closed",
+      "start": 12.773163,
+      "end": 12.844603
+    },
+    {
+      "shape": "round",
+      "start": 12.844603,
+      "end": 12.891043
+    },
+    {
+      "shape": "open",
+      "start": 13.133492,
+      "end": 13.260272
+    },
+    {
+      "shape": "flat",
+      "start": 13.260272,
+      "end": 13.326122
+    },
+    {
+      "shape": "closed",
+      "start": 13.437392,
+      "end": 13.528662
+    },
+    {
+      "shape": "open",
+      "start": 13.528662,
+      "end": 13.756372
+    },
+    {
+      "shape": "round",
+      "start": 14.703062,
+      "end": 14.754037
+    },
+    {
+      "shape": "flat",
+      "start": 14.754037,
+      "end": 14.794966
+    },
+    {
+      "shape": "open",
+      "start": 14.933266,
+      "end": 15.021145
+    },
+    {
+      "shape": "flat",
+      "start": 15.021145,
+      "end": 15.058606
+    },
+    {
+      "shape": "closed",
+      "start": 15.288776,
+      "end": 15.371905
+    },
+    {
+      "shape": "flat",
+      "start": 15.371905,
+      "end": 15.488096
+    },
+    {
+      "shape": "open",
+      "start": 15.645805,
+      "end": 15.755465
+    },
+    {
+      "shape": "open",
+      "start": 15.891565,
+      "end": 15.990919
+    },
+    {
+      "shape": "closed",
+      "start": 15.990919,
+      "end": 16.028164
+    },
+    {
+      "shape": "closed",
+      "start": 16.74483,
+      "end": 16.851735
+    },
+    {
+      "shape": "round",
+      "start": 16.851735,
+      "end": 16.89398
+    },
+    {
+      "shape": "round",
+      "start": 17.038639,
+      "end": 17.121599
+    },
+    {
+      "shape": "open",
+      "start": 17.121599,
+      "end": 17.194524
+    },
+    {
+      "shape": "open",
+      "start": 17.374059,
+      "end": 17.445748
+    },
+    {
+      "shape": "flat",
+      "start": 17.445748,
+      "end": 17.480578
+    },
+    {
+      "shape": "open",
+      "start": 17.637313,
+      "end": 17.684649
+    },
+    {
+      "shape": "closed",
+      "start": 17.731088,
+      "end": 17.777528
+    },
+    {
+      "shape": "open",
+      "start": 17.777528,
+      "end": 17.847188
+    },
+    {
+      "shape": "flat",
+      "start": 18.665068,
+      "end": 18.747483
+    },
+    {
+      "shape": "open",
+      "start": 18.951122,
+      "end": 19.036462
+    },
+    {
+      "shape": "closed",
+      "start": 19.036462,
+      "end": 19.091292
+    },
+    {
+      "shape": "open",
+      "start": 19.197177,
+      "end": 19.272222
+    },
+    {
+      "shape": "open",
+      "start": 19.365102,
+      "end": 19.434762
+    },
+    {
+      "shape": "closed",
+      "start": 19.481201,
+      "end": 19.537641
+    },
+    {
+      "shape": "open",
+      "start": 19.537641,
+      "end": 19.609285
+    },
+    {
+      "shape": "flat",
+      "start": 19.776621,
+      "end": 19.980328
+    },
+    {
+      "shape": "closed",
+      "start": 20.724717,
+      "end": 20.817597
+    },
+    {
+      "shape": "flat",
+      "start": 20.817597,
+      "end": 20.875647
+    },
+    {
+      "shape": "closed",
+      "start": 20.933696,
+      "end": 21.049796
+    },
+    {
+      "shape": "round",
+      "start": 21.049796,
+      "end": 21.096236
+    },
+    {
+      "shape": "closed",
+      "start": 21.189116,
+      "end": 21.270386
+    },
+    {
+      "shape": "flat",
+      "start": 21.270386,
+      "end": 21.305216
+    },
+    {
+      "shape": "round",
+      "start": 21.479365,
+      "end": 21.514195
+    },
+    {
+      "shape": "closed",
+      "start": 21.549025,
+      "end": 21.653515
+    },
+    {
+      "shape": "round",
+      "start": 21.653515,
+      "end": 21.688345
+    },
+    {
+      "shape": "closed",
+      "start": 22.43483,
+      "end": 22.5161
+    },
+    {
+      "shape": "flat",
+      "start": 22.5161,
+      "end": 22.56254
+    },
+    {
+      "shape": "closed",
+      "start": 22.58576,
+      "end": 22.667029
+    },
+    {
+      "shape": "closed",
+      "start": 22.736689,
+      "end": 22.806349
+    },
+    {
+      "shape": "flat",
+      "start": 22.806349,
+      "end": 22.876009
+    },
+    {
+      "shape": "closed",
+      "start": 22.876009,
+      "end": 22.922449
+    },
+    {
+      "shape": "closed",
+      "start": 22.968889,
+      "end": 23.073379
+    },
+    {
+      "shape": "round",
+      "start": 23.073379,
+      "end": 23.119819
+    },
+    {
+      "shape": "flat",
+      "start": 23.119819,
+      "end": 23.177868
+    },
+    {
+      "shape": "round",
+      "start": 23.363628,
+      "end": 23.433288
+    },
+    {
+      "shape": "closed",
+      "start": 23.502948,
+      "end": 23.549388
+    },
+    {
+      "shape": "flat",
+      "start": 23.549388,
+      "end": 23.619048
+    },
+    {
+      "shape": "closed",
+      "start": 23.619048,
+      "end": 23.665488
+    },
+    {
+      "shape": "flat",
+      "start": 23.874467,
+      "end": 23.909297
+    },
+    {
+      "shape": "closed",
+      "start": 24.601497,
+      "end": 24.694377
+    },
+    {
+      "shape": "round",
+      "start": 24.694377,
+      "end": 24.775647
+    },
+    {
+      "shape": "closed",
+      "start": 24.822087,
+      "end": 24.891746
+    },
+    {
+      "shape": "open",
+      "start": 24.891746,
+      "end": 24.961406
+    },
+    {
+      "shape": "closed",
+      "start": 25.042676,
+      "end": 25.112336
+    },
+    {
+      "shape": "open",
+      "start": 25.112336,
+      "end": 25.205216
+    },
+    {
+      "shape": "round",
+      "start": 25.274876,
+      "end": 25.321316
+    },
+    {
+      "shape": "open",
+      "start": 25.321316,
+      "end": 25.449025
+    },
+    {
+      "shape": "closed",
+      "start": 25.483855,
+      "end": 25.541905
+    },
+    {
+      "shape": "flat",
+      "start": 25.611565,
+      "end": 25.646395
+    },
+    {
+      "shape": "flat",
+      "start": 25.716055,
+      "end": 25.774105
+    },
+    {
+      "shape": "open",
+      "start": 25.878594,
+      "end": 26.006304
+    },
+    {
+      "shape": "closed",
+      "start": 26.689887,
+      "end": 26.736327
+    },
+    {
+      "shape": "round",
+      "start": 26.736327,
+      "end": 26.782767
+    },
+    {
+      "shape": "round",
+      "start": 26.922087,
+      "end": 26.980136
+    },
+    {
+      "shape": "closed",
+      "start": 27.026576,
+      "end": 27.119456
+    },
+    {
+      "shape": "flat",
+      "start": 27.119456,
+      "end": 27.189116
+    },
+    {
+      "shape": "round",
+      "start": 27.189116,
+      "end": 27.223946
+    },
+    {
+      "shape": "round",
+      "start": 27.363266,
+      "end": 27.467755
+    },
+    {
+      "shape": "closed",
+      "start": 27.502585,
+      "end": 27.583855
+    },
+    {
+      "shape": "closed",
+      "start": 27.676735,
+      "end": 27.734785
+    },
+    {
+      "shape": "round",
+      "start": 27.955374,
+      "end": 28.001814
+    },
+    {
+      "shape": "flat",
+      "start": 28.083084,
+      "end": 28.129524
+    },
+    {
+      "shape": "closed",
+      "start": 28.84644,
+      "end": 28.95093
+    },
+    {
+      "shape": "flat",
+      "start": 28.95093,
+      "end": 29.02059
+    },
+    {
+      "shape": "flat",
+      "start": 29.159909,
+      "end": 29.229569
+    },
+    {
+      "shape": "closed",
+      "start": 29.264399,
+      "end": 29.310839
+    },
+    {
+      "shape": "round",
+      "start": 29.310839,
+      "end": 29.357279
+    },
+    {
+      "shape": "closed",
+      "start": 29.426939,
+      "end": 29.473379
+    },
+    {
+      "shape": "round",
+      "start": 29.601088,
+      "end": 29.659138
+    },
+    {
+      "shape": "open",
+      "start": 29.659138,
+      "end": 29.728798
+    },
+    {
+      "shape": "closed",
+      "start": 29.752018,
+      "end": 29.798458
+    },
+    {
+      "shape": "open",
+      "start": 29.798458,
+      "end": 29.844898
+    },
+    {
+      "shape": "flat",
+      "start": 30.042268,
+      "end": 30.123537
+    },
+    {
+      "shape": "closed",
+      "start": 30.123537,
+      "end": 30.158367
+    },
+    {
+      "shape": "closed",
+      "start": 30.85805,
+      "end": 30.96254
+    },
+    {
+      "shape": "flat",
+      "start": 30.96254,
+      "end": 31.0322
+    },
+    {
+      "shape": "flat",
+      "start": 31.264399,
+      "end": 31.334059
+    },
+    {
+      "shape": "closed",
+      "start": 31.496599,
+      "end": 31.589478
+    },
+    {
+      "shape": "flat",
+      "start": 31.589478,
+      "end": 31.670748
+    },
+    {
+      "shape": "flat",
+      "start": 31.821678,
+      "end": 31.856508
+    },
+    {
+      "shape": "closed",
+      "start": 32.042268,
+      "end": 32.111927
+    },
+    {
+      "shape": "flat",
+      "start": 32.146757,
+      "end": 32.181587
+    },
+    {
+      "shape": "closed",
+      "start": 33.089887,
+      "end": 33.147937
+    },
+    {
+      "shape": "round",
+      "start": 33.147937,
+      "end": 33.217597
+    },
+    {
+      "shape": "closed",
+      "start": 33.275647,
+      "end": 33.356916
+    },
+    {
+      "shape": "open",
+      "start": 33.356916,
+      "end": 33.403356
+    },
+    {
+      "shape": "flat",
+      "start": 33.403356,
+      "end": 33.438186
+    },
+    {
+      "shape": "closed",
+      "start": 33.484626,
+      "end": 33.554286
+    },
+    {
+      "shape": "open",
+      "start": 33.554286,
+      "end": 33.623946
+    },
+    {
+      "shape": "round",
+      "start": 33.623946,
+      "end": 33.658776
+    },
+    {
+      "shape": "round",
+      "start": 33.832926,
+      "end": 33.972245
+    },
+    {
+      "shape": "closed",
+      "start": 34.099955,
+      "end": 34.181225
+    },
+    {
+      "shape": "round",
+      "start": 34.181225,
+      "end": 34.250885
+    },
+    {
+      "shape": "closed",
+      "start": 34.308935,
+      "end": 34.390204
+    },
+    {
+      "shape": "open",
+      "start": 34.390204,
+      "end": 34.436644
+    },
+    {
+      "shape": "flat",
+      "start": 34.436644,
+      "end": 34.471474
+    },
+    {
+      "shape": "closed",
+      "start": 34.517914,
+      "end": 34.575964
+    },
+    {
+      "shape": "open",
+      "start": 34.575964,
+      "end": 34.645624
+    },
+    {
+      "shape": "open",
+      "start": 34.773334,
+      "end": 34.912653
+    },
+    {
+      "shape": "flat",
+      "start": 35.66966,
+      "end": 35.7161
+    },
+    {
+      "shape": "closed",
+      "start": 35.78576,
+      "end": 35.85542
+    },
+    {
+      "shape": "open",
+      "start": 36.099229,
+      "end": 36.215329
+    },
+    {
+      "shape": "closed",
+      "start": 36.261769,
+      "end": 36.331429
+    },
+    {
+      "shape": "flat",
+      "start": 36.435918,
+      "end": 36.493968
+    },
+    {
+      "shape": "closed",
+      "start": 36.621678,
+      "end": 36.691338
+    },
+    {
+      "shape": "closed",
+      "start": 36.749388,
+      "end": 36.784218
+    },
+    {
+      "shape": "closed",
+      "start": 36.819048,
+      "end": 36.865488
+    },
+    {
+      "shape": "closed",
+      "start": 36.981587,
+      "end": 37.074467
+    },
+    {
+      "shape": "open",
+      "start": 37.074467,
+      "end": 37.120907
+    },
+    {
+      "shape": "flat",
+      "start": 37.120907,
+      "end": 37.167347
+    },
+    {
+      "shape": "round",
+      "start": 37.926213,
+      "end": 37.984263
+    },
+    {
+      "shape": "round",
+      "start": 38.123582,
+      "end": 38.181632
+    },
+    {
+      "shape": "flat",
+      "start": 38.181632,
+      "end": 38.239682
+    },
+    {
+      "shape": "closed",
+      "start": 38.646031,
+      "end": 38.704081
+    },
+    {
+      "shape": "flat",
+      "start": 38.704081,
+      "end": 38.738911
+    },
+    {
+      "shape": "round",
+      "start": 38.924671,
+      "end": 39.063991
+    },
+    {
+      "shape": "closed",
+      "start": 39.73483,
+      "end": 39.8161
+    },
+    {
+      "shape": "flat",
+      "start": 39.8161,
+      "end": 39.88576
+    },
+    {
+      "shape": "round",
+      "start": 40.036689,
+      "end": 40.129569
+    },
+    {
+      "shape": "round",
+      "start": 40.268889,
+      "end": 40.315329
+    },
+    {
+      "shape": "closed",
+      "start": 40.315329,
+      "end": 40.361769
+    },
+    {
+      "shape": "closed",
+      "start": 40.408209,
+      "end": 40.489478
+    },
+    {
+      "shape": "flat",
+      "start": 40.489478,
+      "end": 40.593968
+    },
+    {
+      "shape": "closed",
+      "start": 40.628798,
+      "end": 40.698458
+    },
+    {
+      "shape": "round",
+      "start": 40.698458,
+      "end": 40.744898
+    },
+    {
+      "shape": "open",
+      "start": 40.860998,
+      "end": 40.930658
+    },
+    {
+      "shape": "open",
+      "start": 41.023537,
+      "end": 41.139637
+    }
+  ]
+}

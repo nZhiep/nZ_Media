@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "manual": [
+    {
+      "start": 0.13,
+      "end": 0.22,
+      "shape": "flat"
+    },
+    {
+      "start": 0.686,
+      "end": 0.755,
+      "shape": "closed"
+    }
+  ],
+  "aligned": [
+    {
+      "start": 0.15932,
+      "end": 0.19415,
+      "shape": "flat"
+    },
+    {
+      "start": 0.427449,
+      "end": 0.497959,
+      "shape": "open"
+    },
+    {
+      "start": 0.590839,
+      "end": 0.665748,
+      "shape": "open"
+    },
+    {
+      "start": 0.716939,
+      "end": 0.763379,
+      "shape": "closed"
+    },
+    {
+      "start": 0.763379,
+      "end": 0.833039,
+      "shape": "open"
+    }
+  ]
+}

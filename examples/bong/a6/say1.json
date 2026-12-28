@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "manual": [],
+  "aligned": [
+    {
+      "start": 0.09288,
+      "end": 0.16254,
+      "shape": "open"
+    },
+    {
+      "start": 0.278639,
+      "end": 0.336689,
+      "shape": "round"
+    },
+    {
+      "start": 0.371519,
+      "end": 0.464399,
+      "shape": "closed"
+    },
+    {
+      "start": 0.464399,
+      "end": 0.499229,
+      "shape": "round"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+[package]
+name = "nz_timeline"
+description = "Timeline AI-first: ghép ảnh + video + chữ + chuyển cảnh + giọng/nhạc thành một MP4 (H.264 + AAC), chạy streaming từng khung."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+blake3 = { version = "1", features = ["pure"] }
+bytemuck = "1"
+nz_animation = { path = "../nz_animation" }
+nz_core = { path = "../nz_core" }
+nz_audio = { path = "../nz_audio" }
+nz_recipe = { path = "../nz_recipe" }
+nz_image = { path = "../nz_image" }
+nz_text = { path = "../nz_text" }
+nz_effects = { path = "../nz_effects" }
+nz_videoio_mf = { path = "../nz_videoio_mf" }
+nz_gpu_d3d11 = { path = "../nz_gpu_d3d11" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+# Chỉ để đọc refcount COM của texture NV12 (biết khi nào bộ mã hóa phần cứng đã nhả khung); cùng phiên bản với nz_videoio_mf.
+windows = "0.62"

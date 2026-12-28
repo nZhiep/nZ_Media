@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "size": [
+    320,
+    480
+  ],
+  "anchor": [
+    160,
+    480
+  ],
+  "poses": {
+    "rest": {
+      "image": "rest.png",
+      "face": [
+        170,
+        200
+      ]
+    },
+    "p0": {
+      "image": "p0.png",
+      "face": [
+        170,
+        200
+      ]
+    },
+    "p1": {
+      "image": "p1.png",
+      "face": [
+        170,
+        194
+      ]
+    },
+    "p2": {
+      "image": "p2.png",
+      "face": [
+        170,
+        191
+      ]
+    },
+    "p3": {
+      "image": "p3.png",
+      "face": [
+        170,
+        194
+      ]
+    },
+    "p4": {
+      "image": "p4.png",
+      "face": [
+        170,
+        200
+      ]
+    },
+    "p5": {
+      "image": "p5.png",
+      "face": [
+        170,
+        194
+      ]
+    },
+    "p6": {
+      "image": "p6.png",
+      "face": [
+        170,
+        191
+      ]
+    },
+    "p7": {
+      "image": "p7.png",
+      "face": [
+        170,
+        194
+      ]
+    }
+  },
+  "actions": {
+    "idle": {
+      "poses": [
+        "rest"
+      ]
+    },
+    "walk": {
+      "poses": [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7"
+      ],
+      "stride_px": 128
+    }
+  },
+  "eyes": {
+    "offset": [
+      -60,
+      -28
+    ],
+    "open": "eyes.png",
+    "closed": "shut.png"
+  },
+  "mouth": {
+    "offset": [
+      -24,
+      20
+    ],
+    "closed": "mouth.png"
+  },
+  "expressions": {
+    "happy": {
+      "eyes": {
+        "open": "smile.png"
+      }
+    }
+  }
+}
