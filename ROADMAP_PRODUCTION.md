@@ -12,7 +12,7 @@ Kho theo dõi công việc đồng bộ: `kho_nZ_SQL/du-lieu/muc_tieu/chang-5..7
 | Phiên bản | Ưu tiên | Trọng tâm | Mã mốc | Trạng thái | Phụ thuộc | Cổng hoàn thành (Exit Gate) |
 |---|---|---|---|---|---|---|
 | **NZM 0.2** | **P0** | Quản lý tài nguyên, kiểm thử tải dài & đóng gói | `R0–R3` | 🟡 Đang làm (`R0`/`R1` xong, `R2` harness xong) | Nền `6b6fd2c` | Đạt đủ 6 kịch bản `stress_suite.py` + cài sạch trên Windows trắng |
-| **NZM 0.3** | **P1** | `*.nzmproject` dùng chung & Production Queue bền vững | `Q0–Q3` | 🟡 Đang làm (`Q0` xong, `Q1` SDK/adapter xong) | `R1` | Sửa 1 câu chỉ dựng lại phần liên quan; mất điện/tắt ngang khôi phục đúng bước |
+| **NZM 0.3** | **P1** | `*.nzmproject` dùng chung & Production Queue bền vững | `Q0–Q3` | 🟢 Hoàn tất (`Q0–Q3` xong) | `R1` | Sửa 1 câu chỉ dựng lại phần liên quan; mất điện/tắt ngang khôi phục đúng bước |
 | **NZM 0.4** | **P1** | Nâng cấp AI tiếng Việt (ASR, TTS, VisionAI) | `V0–V3` | ⚪ Chưa bắt đầu | `Q0` | Báo cáo WER 5 clip chuẩn, thư viện giọng nhân vật & QA phụ đề tự động |
 | **NZM 0.5** | **P2** | NZM MCP Server (12 tool) & kết nối `nZ SQL 2` | `C0–C3` | ⚪ Chưa bắt đầu | `Q2`, `V2` | AI điều phối trọn 1 tập mẫu từ `nZ SQL 2` → MP4 qua MCP |
 | **NZM 0.6** | **P2** | Animation Engine nâng cao (IK, Camera, Continuity) | `E0–E3` | ⚪ Chưa bắt đầu | `Q1`, `A0–A9` | Dùng lại thư viện nhân vật/động tác, 2-bone IK sạch, Incremental Render tự động |
@@ -82,25 +82,25 @@ Kho theo dõi công việc đồng bộ: `kho_nZ_SQL/du-lieu/muc_tieu/chang-5..7
 #### `Q1` · Đồ thị phụ thuộc (`dirty graph`) & adapter 5 ứng dụng
 - **Phạm vi:** `shared_code/nz_media_sdk/project.py`, `apps/nZ_{VideoDownloader,CaptionVideo,TranslateVideo,vi_tts,ComicVideoEditor}/`, `tools/impact_a7.py`.
 - **Công việc:**
-  - [ ] Triển khai tính `hash` & lan truyền bẩn `dst_text → voice_file → viseme_file → part_output → final_mp4`.
-  - [ ] Adapter nhập/xuất tương thích ngược cho `.nztv`, `.nzcap`, `.nzcomic`, `vi_tts`, `nzdl`.
-  - [ ] Nối `dirty graph` vào dựng lại từng `part` (A8) để không phải dựng lại cả tập.
+  - [x] Triển khai tính `hash` & lan truyền bẩn `dst_text → voice_file → viseme_file → part_output → final_mp4`.
+  - [x] Adapter nhập/xuất tương thích ngược cho `.nztv`, `.nzcap`, `.nzcomic`, `vi_tts`, `nzdl`.
+  - [x] Nối `dirty graph` vào dựng lại từng `part` (A8) để không phải dựng lại cả tập.
 - **Đạt khi:** sửa 1 câu phụ đề trong dự án nhiều cảnh → chỉ 1 câu TTS và đúng 1 `part` được đánh dấu bẩn và dựng lại; các phần khác giữ nguyên hash.
 
 #### `Q2` · Production Queue bền vững (SQLite WAL)
 - **Phạm vi:** `manager/media_manager/queue.py`, `manager/media_manager/server.py`, `manager/tests/test_production_queue.py`.
 - **Công việc:**
-  - [ ] Lưu bảng `jobs`, `job_steps`, `job_events` vào `data/_system/queue.sqlite` (chế độ WAL).
-  - [ ] Cài đặt DAG bước, skip-if-valid theo `input_hash`, retry backoff, ưu tiên (`1–5`), pause/resume, ETA động.
-  - [ ] Tự động phát hiện job `running` bị đứt khi Manager khởi động lại → chuyển `interrupted` → kiểm chứng/dọn file dở → `resume` đúng bước.
+  - [x] Lưu bảng `jobs`, `job_steps`, `job_events` vào `data/_system/queue.sqlite` (chế độ WAL).
+  - [x] Cài đặt DAG bước, skip-if-valid theo `input_hash`, retry backoff, ưu tiên (`1–5`), pause/resume, ETA động.
+  - [x] Tự động phát hiện job `running` bị đứt khi Manager khởi động lại → chuyển `interrupted` → kiểm chứng/dọn file dở → `resume` đúng bước.
 - **Đạt khi:** tắt đột ngột tiến trình test giữa bước 3/6 → mở lại Manager khôi phục đúng bước 3 và bỏ qua bước 1–2 đã hợp lệ.
 
 #### `Q3` · Giao diện dây chuyền sản xuất & kiểm thử chạy lô
 - **Phạm vi:** `manager/media_manager/ui/{index.html,style.css,app.js}`.
 - **Công việc:**
-  - [ ] Bổ sung giao diện bảng hàng đợi (Tập / Tiến độ / Bước / Chờ tài nguyên / ETA / Trạng thái / nút Tạm dừng · Tiếp tục · Thử lại · Hủy).
-  - [ ] Gắn hiển thị trạng thái `waiting_resource`, `paused`, `interrupted`, `cancelled`.
-  - [ ] Chạy thử lô 5 tập mẫu đầu-cuối (kể cả 1 tập lỗi giả và 1 lần tắt Manager giữa chừng).
+  - [x] Bổ sung giao diện bảng hàng đợi (Tập / Tiến độ / Bước / Chờ tài nguyên / ETA / Trạng thái / nút Tạm dừng · Tiếp tục · Thử lại · Hủy).
+  - [x] Gắn hiển thị trạng thái `waiting_resource`, `paused`, `interrupted`, `cancelled`.
+  - [x] Chạy thử lô 5 tập mẫu đầu-cuối (kể cả 1 tập lỗi giả và 1 lần tắt Manager giữa chừng).
 - **Đạt khi:** giao lô qua giao diện chạy trọn, thao tác Pause/Resume/Retry/Cancel hoạt động mượt và lưu bền qua F5/restart.
 
 ---

@@ -20,6 +20,8 @@
     consoleHideTimer: null,
     jobLogOffset: 0,
     jobsCache: [],
+    queueData: null,
+    queuePollTimer: null,
   };
 
   const JOB_STATUS_LABELS = {
@@ -263,10 +265,24 @@
       $("badge-models").textContent = `${ov.models_summary.installed}/${ov.models_summary.total}`;
     }
     $("badge-runtime").textContent = hw.directml_ready && hw.nzm_found ? "OK" : "!";
+    if (ov.queue_summary && $("badge-queue")) {
+      const qs = ov.queue_summary;
+      const active = (qs.running || 0) + (qs.waiting_resource || 0) + (qs.queued || 0);
+      $("badge-queue").textContent = active > 0 ? `${active}` : `${qs.total || 0}`;
+    }
+  }
+
+  function stopQueuePolling() {
+    if (state.queuePollTimer) {
+      clearInterval(state.queuePollTimer);
+      state.queuePollTimer = null;
+    }
   }
 
   async function refreshCurrentTab(force = false) {
+    if (state.tab !== "queue") stopQueuePolling();
     await loadOverview(force);
+    if (state.tab === "queue") state.queueData = await api("/api/queue");
     if (state.tab === "ai") state.models = await api("/api/models");
     if (state.tab === "runtime") state.runtime = await api("/api/runtime");
     if (state.tab === "studio" && !state.voices) {
@@ -325,11 +341,220 @@
   function renderTab() {
     if (!state.overview) return;
     if (state.tab === "apps") renderApps();
+    else if (state.tab === "queue") renderQueue();
     else if (state.tab === "ai") renderAiTab();
     else if (state.tab === "studio") renderStudio();
     else if (state.tab === "runtime") renderRuntime();
     else if (state.tab === "docs") renderDocs();
     else if (state.tab === "system") renderSystem();
+  }
+
+  // --- Tab: Production Queue (Q3) ---
+  const QUEUE_STATUS_META = {
+    done: { label: "Hoàn tất", cls: "badge-ok", icon: "🟢" },
+    running: { label: "Đang chạy", cls: "badge-cyan", icon: "🔵" },
+    waiting_resource: { label: "Chờ GPU", cls: "badge-warn", icon: "🟡" },
+    paused: { label: "Tạm dừng", cls: "badge-warn", icon: "🟠" },
+    interrupted: { label: "Bị ngắt", cls: "badge-warn", icon: "🟠" },
+    error: { label: "Lỗi", cls: "badge-danger", icon: "🔴" },
+    queued: { label: "Chờ xử lý", cls: "badge-muted", icon: "⚪" },
+    cancelled: { label: "Đã hủy", cls: "badge-muted", icon: "⊘" },
+  };
+
+  function fmtEta(sec) {
+    if (!sec || sec <= 0) return "—";
+    if (sec < 60) return `~${Math.round(sec)}s`;
+    const m = Math.floor(sec / 60);
+    const s = Math.round(sec % 60);
+    return `~${m}p${s ? `${s}s` : ""}`;
+  }
+
+  function renderQueue() {
+    const qd = state.queueData || { jobs: [], summary: {} };
+    const sm = qd.summary || {};
+    const qjobs = qd.jobs || [];
+
+    setHeader(
+      "Dây chuyền sản xuất (Production Queue)",
+      "Hàng đợi SQLite WAL lưu bền qua khởi động lại, hỗ trợ DAG bước, bỏ qua bước hợp lệ, tạm dừng, thử lại & khôi phục.",
+      `
+        <button class="btn btn-primary btn-sm" id="tb-q-add">➕ Thêm lô mẫu</button>
+        <button class="btn btn-sm" id="tb-q-refresh">↻ Làm mới</button>
+      `
+    );
+    $("tb-q-refresh").onclick = async () => { await refreshCurrentTab(true); toast("Đã làm mới hàng đợi."); };
+    $("tb-q-add").onclick = () => openQueueAddModal();
+
+    const rowsHtml = qjobs.map((j) => {
+      const m = QUEUE_STATUS_META[j.status] || { label: j.status, cls: "badge-muted", icon: "⚪" };
+      const canPause = j.status === "queued" || j.status === "running" || j.status === "waiting_resource";
+      const canResume = j.status === "paused" || j.status === "interrupted";
+      const canRetry = j.status === "error" || j.status === "cancelled" || j.status === "interrupted";
+      const canCancel = j.status === "queued" || j.status === "running" || j.status === "waiting_resource" || j.status === "paused";
+      const canDel = j.status === "done" || j.status === "error" || j.status === "cancelled";
+      const stepDesc = j.current_step_title || j.current_step || `${j.steps_done}/${j.steps_total} bước`;
+      return `
+        <div class="row-item">
+          <div class="row-main">
+            <div class="row-title">
+              <strong>${esc(j.title)}</strong>
+              <span class="badge ${m.cls}">${m.icon} ${esc(m.label)}</span>
+              <span class="badge badge-muted">P${esc(j.priority)}</span>
+              <span class="badge badge-muted">${esc(j.steps_done)}/${esc(j.steps_total)} bước</span>
+              ${j.eta_s > 0 ? `<span class="badge badge-info">ETA ${esc(fmtEta(j.eta_s))}</span>` : ""}
+            </div>
+            <div class="row-desc">
+              ${esc(stepDesc)}${j.current_resource ? ` • Slot: <code>${esc(j.current_resource)}</code>` : ""}${j.project_path ? ` • <code>${esc(j.project_path)}</code>` : ""}
+              ${j.error ? `<span style="color:#fca5a5"> • ${esc(j.error)}</span>` : ""}
+            </div>
+            <div class="q-progress-track">
+              <div class="q-progress-fill ${esc(j.status)}" style="width:${esc(j.progress_pct)}%"></div>
+            </div>
+          </div>
+          <div class="row-actions">
+            <strong style="min-width:38px;text-align:right;font-size:12.5px">${esc(j.progress_pct)}%</strong>
+            ${canPause ? `<button class="btn btn-sm" data-q-act="pause" data-q-id="${esc(j.id)}">⏸ Tạm dừng</button>` : ""}
+            ${canResume ? `<button class="btn btn-ok btn-sm" data-q-act="resume" data-q-id="${esc(j.id)}">▶ Tiếp tục</button>` : ""}
+            ${canRetry ? `<button class="btn btn-warn btn-sm" data-q-act="retry" data-q-id="${esc(j.id)}">↻ Thử lại</button>` : ""}
+            ${canCancel ? `<button class="btn btn-danger btn-sm" data-q-act="cancel" data-q-id="${esc(j.id)}">■ Hủy</button>` : ""}
+            <button class="btn btn-sm" data-q-detail="${esc(j.id)}">▤ Chi tiết</button>
+            ${canDel ? `<button class="btn btn-sm" data-q-act="delete" data-q-id="${esc(j.id)}" title="Xóa khỏi lịch sử">🗑</button>` : ""}
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    $("content").innerHTML = `
+      <div class="stats-grid">
+        <div class="stat-card"><div class="stat-label">Đang chạy</div><div class="stat-value">${esc(sm.running || 0)}</div><div class="stat-sub">${esc(sm.queued || 0)} chờ xử lý</div></div>
+        <div class="stat-card"><div class="stat-label">Chờ GPU / Slot</div><div class="stat-value">${esc(sm.waiting_resource || 0)}</div><div class="stat-sub">Điều phối qua Resource Governor</div></div>
+        <div class="stat-card"><div class="stat-label">Tạm dừng / Bị ngắt</div><div class="stat-value">${esc((sm.paused || 0) + (sm.interrupted || 0))}</div><div class="stat-sub">${esc(sm.error || 0)} lỗi</div></div>
+        <div class="stat-card"><div class="stat-label">Hoàn tất</div><div class="stat-value">${esc(sm.done || 0)}</div><div class="stat-sub">Tổng ${esc(sm.total || 0)} công việc</div></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Danh sách lô sản xuất</h2>
+            <p class="panel-sub">Tự động cập nhật khi có tác vụ đang hoạt động. An toàn khi đóng/mở lại ứng dụng.</p>
+          </div>
+        </div>
+        <div class="list-stack">${rowsHtml || `<div class="loading-box">Chưa có công việc nào trong dây chuyền. Bấm <strong>➕ Thêm lô mẫu</strong> để thử nghiệm.</div>`}</div>
+      </div>
+    `;
+
+    document.querySelectorAll("[data-q-act]").forEach((btn) => {
+      btn.onclick = async () => {
+        const jid = btn.dataset.qId;
+        const act = btn.dataset.qAct;
+        try {
+          await api(`/api/queue/${jid}/${act}`, "POST", {});
+          toast(`Đã thực hiện: ${act} (${jid.slice(0, 6)}).`);
+          await refreshCurrentTab(false);
+        } catch (e) { toast(e.message, "error"); }
+      };
+    });
+    document.querySelectorAll("[data-q-detail]").forEach((btn) => {
+      btn.onclick = () => openQueueDetailModal(btn.dataset.qDetail);
+    });
+
+    const hasActive = (sm.running || 0) + (sm.waiting_resource || 0) + (sm.queued || 0) > 0;
+    if (hasActive && !state.queuePollTimer) {
+      state.queuePollTimer = setInterval(async () => {
+        if (state.tab !== "queue") { stopQueuePolling(); return; }
+        try {
+          state.queueData = await api("/api/queue");
+          await loadOverview(false);
+          renderQueue();
+        } catch { stopQueuePolling(); }
+      }, 1500);
+    } else if (!hasActive) {
+      stopQueuePolling();
+    }
+  }
+
+  function openQueueAddModal() {
+    openModal(
+      "Thêm công việc vào dây chuyền",
+      "Tạo một công việc DAG mẫu (kiểm tra → dịch → TTS → render) lưu bền trong SQLite.",
+      `
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Tên công việc</label>
+            <input class="input" id="q-new-title" value="Tập mẫu 01" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Độ ưu tiên (1 cao nhất – 5 thấp nhất)</label>
+            <select id="q-new-prio">
+              <option value="1">P1 — Rất cao</option>
+              <option value="2">P2 — Cao</option>
+              <option value="3" selected>P3 — Bình thường</option>
+              <option value="4">P4 — Thấp</option>
+              <option value="5">P5 — Chạy nền</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Đường dẫn dự án *.nzmproject (tùy chọn)</label>
+          <input class="input" id="q-new-proj" placeholder="D:\\Projects\\Tap_01.nzmproject" />
+        </div>
+      `,
+      `
+        <button class="btn btn-sm" id="q-new-cancel">Đóng</button>
+        <button class="btn btn-primary btn-sm" id="q-new-submit">➕ Đưa vào hàng đợi</button>
+      `
+    );
+    $("q-new-cancel").onclick = closeModal;
+    $("q-new-submit").onclick = async () => {
+      const title = ($("q-new-title").value || "").trim() || "Tập mẫu";
+      const priority = Number($("q-new-prio").value || 3);
+      const project_path = ($("q-new-proj").value || "").trim();
+      const steps = [
+        { step_key: "prepare", title: "Chuẩn bị dự án", depends_on: [], handler_kind: "noop" },
+        { step_key: "asr", title: "Nhận dạng lời nói", depends_on: ["prepare"], resource_class: "cpu_worker", handler_kind: "noop" },
+        { step_key: "tts", title: "Tạo giọng đọc", depends_on: ["asr"], resource_class: "gpu_light", handler_kind: "noop" },
+        { step_key: "render", title: "Dựng video MP4", depends_on: ["tts"], resource_class: "gpu_heavy", handler_kind: "noop" },
+      ];
+      try {
+        await api("/api/queue/submit", "POST", { title, priority, project_path, steps });
+        toast(`Đã thêm "${title}" vào dây chuyền.`);
+        closeModal();
+        await refreshCurrentTab(false);
+      } catch (e) { toast(e.message, "error"); }
+    };
+  }
+
+  async function openQueueDetailModal(jobId) {
+    try {
+      const j = await api(`/api/queue/${jobId}`);
+      const stepsHtml = (j.steps || []).map((s) => {
+        const m = QUEUE_STATUS_META[s.status] || { label: s.status, cls: "badge-muted", icon: "⚪" };
+        const deps = (s.depends_on || []).length ? `chờ: ${s.depends_on.join(", ")}` : "bước đầu";
+        return `
+          <div class="row-item" style="padding:8px 12px">
+            <div class="row-main">
+              <div class="row-title">
+                <code>${esc(s.step_key)}</code>
+                <span class="badge ${m.cls}">${m.icon} ${esc(m.label)}</span>
+                <span class="badge badge-muted">${esc(deps)}</span>
+                ${s.resource_class ? `<span class="badge badge-info">${esc(s.resource_class)}</span>` : ""}
+              </div>
+              <div class="row-desc">${esc(s.title)} • Lần thử: ${esc(s.attempts)}/${esc(s.max_retries + 1)} • ${esc(s.duration_ms)} ms${s.error ? ` • <span style="color:#fca5a5">${esc(s.error)}</span>` : ""}</div>
+            </div>
+            <strong>${esc(s.progress)}%</strong>
+          </div>
+        `;
+      }).join("");
+      const evTxt = (j.events || []).map((e) => `[${e.level.toUpperCase()}]${e.step_key ? ` (${e.step_key})` : ""} ${e.message}`).join("\n");
+      openModal(
+        j.title,
+        `ID: ${j.id} • Ưu tiên P${j.priority} • ${j.progress_pct}%`,
+        `
+          <div class="list-stack">${stepsHtml}</div>
+          <pre class="studio-result" style="max-height:200px">${esc(evTxt || "Chưa có sự kiện.")}</pre>
+        `,
+        `<button class="btn btn-sm" onclick="document.getElementById('modal-close').click()">Đóng</button>`
+      );
+    } catch (e) { toast(e.message, "error"); }
   }
 
   // --- Tab 1: Apps ---

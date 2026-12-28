@@ -1,0 +1,403 @@
+"""Tái dựng gia tăng (incremental rebuild) và sinh part-timeline cho `*.nzmproject/`.
+
+Module này kết hợp `NzmProject.dirty_report()` với đặc tả timeline của `nzm.exe`:
+- `plan_incremental_rebuild(project)`: tính danh sách segment cần sinh lại TTS/viseme,
+  danh sách scene cần dựng lại A8 `part` và scene được tái sử dụng nguyên vẹn.
+- `build_part_timeline(project, scene_id, *, out_mp4=None)`: tạo dict timeline JSON hợp lệ
+  cho một cảnh đơn lẻ (phụ đề quy đổi về mốc thời gian cục bộ `[0, duration]`).
+- `write_part_timelines(project, scene_ids=None)`: ghi nguyên tử `timeline/part_<scene_id>.json`
+  (kèm ảnh nền đặc và file `.srt` cục bộ nếu cần để vượt `nzm.exe check`), gán
+  `scene["part_timeline"]` thành đường dẫn POSIX tương đối và lưu dự án.
+"""
+from __future__ import annotations
+
+import os
+import re
+import struct
+import zlib
+from pathlib import Path
+from typing import Any
+
+from .project import NzmProject, _atomic_write_json
+
+_INVALID_NAME_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
+_IMAGE_EXTS = {".png", ".jpg", ".jpeg"}
+_VIDEO_EXTS = {".mp4", ".m4v", ".mov"}
+_VALID_STD_FPS = (23.976, 29.97, 59.94)
+
+
+def _safe_filename(raw: str) -> str:
+    cleaned = _INVALID_NAME_RE.sub("_", str(raw).strip()).strip(" .")
+    return cleaned or "item"
+
+
+def _atomic_write_text(target: Path, content: str) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(target.name + ".tmp")
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(content)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, target)
+
+
+def _atomic_write_bytes(target: Path, data: bytes) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(target.name + ".tmp")
+    with open(tmp, "wb") as fh:
+        fh.write(data)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, target)
+
+
+def _encode_solid_png(width: int, height: int, rgb: tuple[int, int, int] = (0, 0, 0)) -> bytes:
+    """Sinh PNG RGB đặc tối giản bằng stdlib (không phụ thuộc Pillow/numpy)."""
+    w = max(2, int(width))
+    h = max(2, int(height))
+    r, g, b = (int(c) & 0xFF for c in rgb)
+
+    def _chunk(chunk_type: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(chunk_type + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + chunk_type + data + struct.pack(">I", crc)
+
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    row = b"\x00" + bytes((r, g, b)) * w
+    raw = row * h
+    idat = zlib.compress(raw, level=6)
+    return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
+
+
+def _format_srt_time(seconds: float) -> str:
+    sec = max(0.0, float(seconds))
+    total_ms = int(round(sec * 1000.0))
+    hours = total_ms // 3_600_000
+    rem = total_ms % 3_600_000
+    minutes = rem // 60_000
+    rem %= 60_000
+    secs = rem // 1000
+    ms = rem % 1000
+    return f"{hours:02d}:{minutes:02d}:{secs:02d},{ms:03d}"
+
+
+def _scene_segments(project: NzmProject, scene: dict[str, Any]) -> list[dict[str, Any]]:
+    scene_id = str(scene["id"])
+    ordered_ids = [str(s) for s in (scene.get("segment_ids") or [])]
+    seg_map = {str(s["id"]): s for s in project.segments}
+
+    picked: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for sid in ordered_ids:
+        seg = seg_map.get(sid)
+        if seg is not None and sid not in seen:
+            picked.append(seg)
+            seen.add(sid)
+    for seg in project.segments:
+        sid = str(seg["id"])
+        if sid not in seen and str(seg.get("scene_id", "")) == scene_id:
+            picked.append(seg)
+            seen.add(sid)
+
+    picked.sort(key=lambda s: (float(s.get("start", 0.0)), float(s.get("end", 0.0)), str(s["id"])))
+    return picked
+
+
+def _normalize_even_dim(value: Any, default: int) -> int:
+    try:
+        n = int(round(float(value)))
+    except (TypeError, ValueError):
+        n = default
+    n = max(16, min(8192, n))
+    if n % 2 != 0:
+        n = n + 1 if n < 8192 else n - 1
+    return n
+
+
+def _normalize_fps(value: Any, default: int = 30) -> int | float:
+    try:
+        f = float(value)
+    except (TypeError, ValueError):
+        return default
+    for std in _VALID_STD_FPS:
+        if abs(f - std) < 0.005:
+            return std
+    if 1.0 <= f <= 120.0:
+        return max(1, min(120, int(round(f))))
+    return default
+
+
+def _relative_posix(from_dir: Path, target: Path) -> str:
+    try:
+        return Path(os.path.relpath(str(target), str(from_dir))).as_posix()
+    except ValueError:
+        return target.as_posix()
+
+
+def _resolve_existing_media(
+    project: NzmProject,
+    scene: dict[str, Any],
+    timeline_dir: Path,
+) -> tuple[str, str] | None:
+    """Tìm file ảnh/video thật cho cảnh. Trả về `("image"|"video", rel_posix)` hoặc None."""
+    pt = scene.get("part_timeline")
+    pt_dict = pt if isinstance(pt, dict) else {}
+
+    candidates: list[tuple[str, str]] = []
+    for key in ("video_path", "video"):
+        val = pt_dict.get(key)
+        if isinstance(val, str) and val.strip():
+            candidates.append(("video", val.strip()))
+    for key in ("image_path", "image"):
+        val = pt_dict.get(key)
+        if isinstance(val, str) and val.strip():
+            candidates.append(("image", val.strip()))
+
+    for kind, raw_path in candidates:
+        p = Path(raw_path)
+        resolved = p if p.is_absolute() else (project.project_dir / p)
+        if not resolved.is_file():
+            alt = timeline_dir / p
+            if alt.is_file():
+                resolved = alt
+            else:
+                continue
+        ext = resolved.suffix.lower()
+        if kind == "video" and ext in _VIDEO_EXTS:
+            return ("video", _relative_posix(timeline_dir, resolved))
+        if kind == "image" and ext in _IMAGE_EXTS:
+            return ("image", _relative_posix(timeline_dir, resolved))
+    return None
+
+
+def _compute_scene_window(
+    scene: dict[str, Any],
+    segs: list[dict[str, Any]],
+) -> tuple[float, float]:
+    """Tính `(scene_start, duration_s)` cho một cảnh."""
+    pt = scene.get("part_timeline")
+    pt_dict = pt if isinstance(pt, dict) else {}
+
+    explicit_dur = pt_dict.get("duration")
+    if segs:
+        start = min(float(s.get("start", 0.0)) for s in segs)
+        end = max(float(s.get("end", start)) for s in segs)
+        span = end - start
+    else:
+        start = float(pt_dict.get("start", 0.0) or 0.0)
+        span = 0.0
+
+    if explicit_dur is not None:
+        try:
+            dur = float(explicit_dur)
+        except (TypeError, ValueError):
+            dur = span
+    else:
+        dur = span
+
+    return max(0.0, start), max(0.1, round(dur, 3))
+
+
+def _build_scene_caption_entries(
+    segs: list[dict[str, Any]],
+    scene_start: float,
+    duration: float,
+) -> list[tuple[float, float, str]]:
+    """Chuyển segment sang các dòng phụ đề theo thời gian tương đối `[0, duration]`."""
+    entries: list[tuple[float, float, str]] = []
+    for seg in segs:
+        text = str(seg.get("dst_text") or seg.get("src_text") or "").strip()
+        if not text:
+            continue
+        raw_s = float(seg.get("start", scene_start)) - scene_start
+        raw_e = float(seg.get("end", scene_start)) - scene_start
+        rel_s = max(0.0, min(duration, raw_s))
+        rel_e = max(rel_s, min(duration, raw_e))
+        if rel_e <= rel_s:
+            min_step = min(0.05, duration)
+            if rel_s + min_step <= duration:
+                rel_e = rel_s + min_step
+            else:
+                rel_s = max(0.0, duration - min_step)
+                rel_e = duration
+        entries.append((round(rel_s, 3), round(rel_e, 3), text))
+    return entries
+
+
+def _render_srt(entries: list[tuple[float, float, str]]) -> str:
+    blocks: list[str] = []
+    for idx, (start_s, end_s, text) in enumerate(entries, 1):
+        blocks.append(f"{idx}\n{_format_srt_time(start_s)} --> {_format_srt_time(end_s)}\n{text}")
+    return "\n\n".join(blocks) + ("\n" if blocks else "")
+
+
+def plan_incremental_rebuild(project: NzmProject) -> dict[str, Any]:
+    """Lập kế hoạch tái dựng gia tăng từ `dirty_report()` của dự án."""
+    report = project.dirty_report()
+    dirty_segments: dict[str, list[str]] = report.get("dirty_segments") or {}
+    dirty_scenes_set = {str(sc_id) for sc_id in (report.get("dirty_scenes") or [])}
+
+    tts_segments = sorted(
+        str(sid) for sid, reasons in dirty_segments.items() if "voice" in reasons
+    )
+    viseme_segments = sorted(
+        str(sid) for sid, reasons in dirty_segments.items() if "viseme" in reasons
+    )
+
+    all_scene_ids = [str(sc["id"]) for sc in project.scenes]
+    rebuild_scenes = [sc_id for sc_id in all_scene_ids if sc_id in dirty_scenes_set]
+    reuse_scenes = [sc_id for sc_id in all_scene_ids if sc_id not in dirty_scenes_set]
+    saved_scenes_ratio = len(reuse_scenes) / max(1, len(all_scene_ids))
+
+    return {
+        "tts_segments": tts_segments,
+        "viseme_segments": viseme_segments,
+        "rebuild_scenes": rebuild_scenes,
+        "reuse_scenes": reuse_scenes,
+        "rebuild_audio_mix": bool(report.get("dirty_audio_mix", False)),
+        "rebuild_final_mp4": bool(report.get("dirty_final_mp4", False)),
+        "saved_scenes_ratio": float(saved_scenes_ratio),
+    }
+
+
+def _build_part_timeline_impl(
+    project: NzmProject,
+    scene_id: str,
+    *,
+    out_mp4: str | Path | None = None,
+) -> tuple[dict[str, Any], list[tuple[float, float, str]], Path | None]:
+    scene = project._find_scene(scene_id)
+    sc_id = str(scene["id"])
+    safe_id = _safe_filename(sc_id)
+    timeline_dir = project.project_dir / "timeline"
+
+    segs = _scene_segments(project, scene)
+    scene_start, duration = _compute_scene_window(scene, segs)
+
+    width = _normalize_even_dim(project.settings.get("width", 1920), 1920)
+    height = _normalize_even_dim(project.settings.get("height", 1080), 1080)
+    fps = _normalize_fps(project.settings.get("fps", 30), 30)
+
+    if out_mp4 is not None:
+        out_path = Path(out_mp4)
+        out_str = (
+            _relative_posix(timeline_dir, out_path)
+            if out_path.is_absolute()
+            else out_path.as_posix()
+        )
+        if not out_str.lower().endswith(".mp4"):
+            out_str += ".mp4"
+    else:
+        existing_part = str(scene.get("render_part_path") or "").strip()
+        if existing_part and existing_part.lower().endswith(".mp4"):
+            ep = Path(existing_part)
+            resolved_ep = ep if ep.is_absolute() else (project.project_dir / ep)
+            out_str = _relative_posix(timeline_dir, resolved_ep)
+        else:
+            out_str = f"../renders/part_{safe_id}.mp4"
+
+    media_ref = _resolve_existing_media(project, scene, timeline_dir)
+    fallback_bg_path: Path | None = None
+    pt = scene.get("part_timeline")
+    pt_dict = pt if isinstance(pt, dict) else {}
+
+    fit_mode = str(pt_dict.get("fit") or "contain").strip().lower()
+    if fit_mode not in ("cover", "contain"):
+        fit_mode = "contain"
+
+    if media_ref is not None:
+        media_kind, media_path = media_ref
+        scene_entry: dict[str, Any] = {
+            media_kind: media_path,
+            "duration": duration,
+            "fit": fit_mode,
+        }
+        if media_kind == "video":
+            try:
+                from_sec = max(0.0, float(pt_dict.get("from", 0.0) or 0.0))
+            except (TypeError, ValueError):
+                from_sec = 0.0
+            if from_sec > 0.0:
+                scene_entry["from"] = from_sec
+    else:
+        fallback_bg_path = project.project_dir / "cache" / f"bg_{safe_id}.png"
+        scene_entry = {
+            "image": f"../cache/bg_{safe_id}.png",
+            "duration": duration,
+            "fit": "cover",
+        }
+
+    bg_color = str(pt_dict.get("background") or "#000000").strip()
+    if bg_color != "blur" and not re.fullmatch(r"#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?", bg_color):
+        bg_color = "#000000"
+
+    timeline: dict[str, Any] = {
+        "name": f"{project.name} — {sc_id}" if project.name else sc_id,
+        "output": out_str,
+        "video": {
+            "width": width,
+            "height": height,
+            "fps": fps,
+            "background": bg_color,
+        },
+        "scenes": [scene_entry],
+    }
+
+    caption_entries = _build_scene_caption_entries(segs, scene_start, duration)
+    if caption_entries:
+        timeline["captions"] = {
+            "srt": f"../subtitles/part_{safe_id}.srt",
+            "font": "Arial",
+            "size_px": 52,
+            "y": 0.90,
+            "backdrop": True,
+            "karaoke": False,
+        }
+
+    return timeline, caption_entries, fallback_bg_path
+
+
+def build_part_timeline(
+    project: NzmProject,
+    scene_id: str,
+    *,
+    out_mp4: str | Path | None = None,
+) -> dict[str, Any]:
+    """Sinh dict timeline JSON chuẩn `nzm` cho một cảnh đơn lẻ."""
+    timeline, _, _ = _build_part_timeline_impl(project, scene_id, out_mp4=out_mp4)
+    return timeline
+
+
+def write_part_timelines(
+    project: NzmProject,
+    scene_ids: list[str] | None = None,
+) -> list[Path]:
+    """Ghi nguyên tử `timeline/part_<scene_id>.json` và cập nhật `scene["part_timeline"]`."""
+    target_ids = (
+        [str(sid) for sid in scene_ids]
+        if scene_ids is not None
+        else [str(sc["id"]) for sc in project.scenes]
+    )
+
+    written: list[Path] = []
+    with project.lock():
+        project.ensure_layout()
+        timeline_dir = project.project_dir / "timeline"
+        for sc_id in target_ids:
+            scene = project._find_scene(sc_id)
+            safe_id = _safe_filename(sc_id)
+            timeline, caption_entries, fallback_bg_path = _build_part_timeline_impl(project, sc_id)
+
+            if fallback_bg_path is not None and not fallback_bg_path.is_file():
+                _atomic_write_bytes(fallback_bg_path, _encode_solid_png(16, 16, (0, 0, 0)))
+
+            if caption_entries:
+                srt_path = project.project_dir / "subtitles" / f"part_{safe_id}.srt"
+                _atomic_write_text(srt_path, _render_srt(caption_entries))
+
+            out_json = timeline_dir / f"part_{safe_id}.json"
+            _atomic_write_json(out_json, timeline)
+            scene["part_timeline"] = f"timeline/part_{safe_id}.json"
+            written.append(out_json)
+
+        project.save()
+    return written

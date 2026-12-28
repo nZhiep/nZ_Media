@@ -21,6 +21,7 @@ from . import (
     catalog,
     launcher,
     paths,
+    queue as prod_queue,
     resources,
     runtime,
     state,
@@ -203,6 +204,7 @@ class MediaHandler(BaseHTTPRequestHandler):
                         "total": len(models["nzm_models"]) + len(models["onnx_models"]) + len(models["tts_models"]),
                     },
                     "vision_ai": ai_hub.vision_ai_status(),
+                    "queue_summary": prod_queue.QUEUE.summary(),
                     "jobs": JOBS.list_jobs()[:10],
                 })
                 return
@@ -225,6 +227,20 @@ class MediaHandler(BaseHTTPRequestHandler):
                 return
             if p == "/api/resources":
                 self._send_json(resources.GOVERNOR.snapshot(force_gpu=qs.get("refresh") == ["1"]))
+                return
+            if p == "/api/queue":
+                self._send_json({
+                    "jobs": prod_queue.QUEUE.list_jobs(),
+                    "summary": prod_queue.QUEUE.summary(),
+                })
+                return
+            if p.startswith("/api/queue/"):
+                jid = p.split("/api/queue/", 1)[1].strip("/")
+                job = prod_queue.QUEUE.get_job(jid)
+                if job is None:
+                    self._send_json({"error": "Không tìm thấy công việc trong hàng đợi."}, status=404)
+                else:
+                    self._send_json(job)
                 return
             if p == "/api/tts/voices":
                 self._send_json(ai_hub.list_tts_voices(force=qs.get("refresh") == ["1"]))
@@ -365,6 +381,55 @@ class MediaHandler(BaseHTTPRequestHandler):
                 force = bool(body.get("force", False))
                 self._send_json(resources.GOVERNOR.evict_idle_models(force=force))
                 return
+            if p == "/api/queue/submit":
+                title = str(body.get("title") or "").strip()
+                steps = body.get("steps")
+                if not title or not isinstance(steps, list):
+                    self._send_json({"error": "Thiếu title hoặc steps hợp lệ."}, status=400)
+                    return
+                try:
+                    job = prod_queue.QUEUE.submit(
+                        title,
+                        steps,
+                        project_path=str(body.get("project_path") or ""),
+                        priority=int(body.get("priority", 3)),
+                        meta=body.get("meta") if isinstance(body.get("meta"), dict) else None,
+                    )
+                    self._send_json({"ok": True, "job": job})
+                except ValueError as exc:
+                    self._send_json({"error": str(exc)}, status=400)
+                return
+            if p.startswith("/api/queue/"):
+                parts = [x for x in p[len("/api/queue/"):].split("/") if x]
+                if len(parts) == 2:
+                    jid, action = parts
+                    if action == "pause":
+                        res = prod_queue.QUEUE.pause_job(jid)
+                    elif action == "resume":
+                        res = prod_queue.QUEUE.resume_job(jid)
+                    elif action == "retry":
+                        res = prod_queue.QUEUE.retry_job(jid)
+                    elif action == "cancel":
+                        res = prod_queue.QUEUE.cancel_job(jid)
+                    elif action == "delete":
+                        try:
+                            ok = prod_queue.QUEUE.delete_job(jid)
+                        except ValueError as exc:
+                            self._send_json({"error": str(exc)}, status=400)
+                            return
+                        if not ok:
+                            self._send_json({"error": "Không tìm thấy công việc."}, status=404)
+                        else:
+                            self._send_json({"ok": True})
+                        return
+                    else:
+                        self._send_json({"error": f"Hành động hàng đợi lạ: {action}"}, status=404)
+                        return
+                    if res is None:
+                        self._send_json({"error": "Không tìm thấy công việc."}, status=404)
+                    else:
+                        self._send_json({"ok": True, "job": res})
+                    return
             if p == "/api/system/shortcut":
                 self._send_json(_create_desktop_shortcut())
                 return
