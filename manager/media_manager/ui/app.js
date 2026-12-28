@@ -22,6 +22,14 @@
     jobsCache: [],
     queueData: null,
     queuePollTimer: null,
+    filmStudioProjects: [],
+    filmStudioPath: "",
+    filmStudioData: null,
+    filmSelectedKind: "",
+    filmSelectedId: "",
+    filmPreviewUrl: "",
+    filmPreviewAt: 0.2,
+    filmQaData: null,
   };
 
   const JOB_STATUS_LABELS = {
@@ -283,6 +291,16 @@
     if (state.tab !== "queue") stopQueuePolling();
     await loadOverview(force);
     if (state.tab === "queue") state.queueData = await api("/api/queue");
+    if (state.tab === "film_studio") {
+      const lp = await api("/api/studio/projects").catch(() => ({ projects: [] }));
+      state.filmStudioProjects = lp.projects || [];
+      if (!state.filmStudioPath && state.filmStudioProjects.length) {
+        state.filmStudioPath = state.filmStudioProjects[0].path;
+      }
+      if (state.filmStudioPath) {
+        state.filmStudioData = await api(`/api/studio/project?path=${encodeURIComponent(state.filmStudioPath)}`).catch(() => null);
+      }
+    }
     if (state.tab === "ai") state.models = await api("/api/models");
     if (state.tab === "runtime") state.runtime = await api("/api/runtime");
     if (state.tab === "studio" && !state.voices) {
@@ -342,11 +360,378 @@
     if (!state.overview) return;
     if (state.tab === "apps") renderApps();
     else if (state.tab === "queue") renderQueue();
+    else if (state.tab === "film_studio") renderFilmStudio();
     else if (state.tab === "ai") renderAiTab();
     else if (state.tab === "studio") renderStudio();
     else if (state.tab === "runtime") renderRuntime();
     else if (state.tab === "docs") renderDocs();
     else if (state.tab === "system") renderSystem();
+  }
+
+  // --- Tab: Visual Film Studio (S0-S2) ---
+  function renderFilmStudio() {
+    setHeader(
+      "Studio dựng phim trực quan",
+      "Xem trước khung hình, chỉnh phụ đề/giọng/cảnh trên timeline 4 track và duyệt QA trước khi xuất MP4.",
+      `
+        <button class="btn btn-sm" id="fs-btn-demo">＋ Tạo phim mẫu</button>
+        <button class="btn btn-sm" id="fs-btn-refresh">↻ Làm mới</button>
+      `
+    );
+
+    const data = state.filmStudioData;
+    const projOpts = (state.filmStudioProjects || []).map((p) =>
+      `<option value="${esc(p.path)}" ${p.path === state.filmStudioPath ? "selected" : ""}>${esc(p.name)} (${p.scenes_count} cảnh)</option>`
+    ).join("");
+
+    const projectBar = `
+      <div class="panel">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <select id="fs-proj-select" class="input-sm" style="min-width:220px">
+            <option value="">— Chọn dự án có sẵn —</option>
+            ${projOpts}
+          </select>
+          <input id="fs-proj-path" class="input-sm" style="flex:1;min-width:240px" placeholder="Hoặc dán đường dẫn *.nzmproject..." value="${esc(state.filmStudioPath)}" />
+          <button class="btn btn-primary btn-sm" id="fs-btn-open">📂 Mở dự án</button>
+        </div>
+      </div>
+    `;
+
+    if (!data || !data.project) {
+      $("content").innerHTML = `
+        ${projectBar}
+        <div class="panel">
+          <div class="loading-box" style="padding:36px 16px">
+            Chưa mở dự án <code>*.nzmproject</code> nào. Nhấn <strong>＋ Tạo phim mẫu</strong> để trải nghiệm Studio 3 cảnh ngay!
+          </div>
+        </div>
+      `;
+      bindFilmStudioBar();
+      return;
+    }
+
+    const totalDur = Math.max(0.5, Number(data.total_duration_s || 1));
+    const tr = data.tracks || { video_scenes: [], audio_voices: [], subtitles: [], camera: [] };
+    const dirty = data.dirty || {};
+    const plan = data.plan || {};
+    const qa = state.filmQaData || data.qa || {};
+
+    if (!state.filmSelectedId && tr.subtitles.length) {
+      state.filmSelectedKind = "segment";
+      state.filmSelectedId = tr.subtitles[0].id;
+    }
+
+    const pct = (t) => `${Math.max(0, Math.min(100, (Number(t || 0) / totalDur) * 100)).toFixed(2)}%`;
+    const widthPct = (s, e) => `${Math.max(4, Math.min(100, ((Number(e || 0) - Number(s || 0)) / totalDur) * 100)).toFixed(2)}%`;
+
+    const sceneClips = tr.video_scenes.map((sc) => {
+      const sel = state.filmSelectedKind === "scene" && state.filmSelectedId === sc.id ? "clip-selected" : "";
+      const drt = sc.dirty ? "clip-dirty" : "";
+      return `<div class="timeline-clip clip-scene ${sel} ${drt}" data-kind="scene" data-id="${esc(sc.id)}" style="left:${pct(sc.start)};width:${widthPct(sc.start, sc.end)}" title="${esc(sc.id)} (${sc.duration}s)">${sc.dirty ? "● " : ""}${esc(sc.id)} (${sc.duration}s)</div>`;
+    }).join("");
+
+    const voiceClips = tr.audio_voices.map((v) => {
+      const sel = state.filmSelectedKind === "segment" && state.filmSelectedId === v.id ? "clip-selected" : "";
+      const drt = v.dirty ? "clip-dirty" : "";
+      return `<div class="timeline-clip clip-voice ${sel} ${drt}" data-kind="segment" data-id="${esc(v.id)}" style="left:${pct(v.start)};width:${widthPct(v.start, v.end)}" title="${esc(v.speaker)} · ${esc(v.voice_id)}">${v.dirty ? "● " : ""}${esc(v.speaker || v.id)} (${esc(v.voice_id)})</div>`;
+    }).join("");
+
+    const subClips = tr.subtitles.map((s) => {
+      const sel = state.filmSelectedKind === "segment" && state.filmSelectedId === s.id ? "clip-selected" : "";
+      const drt = (s.dirty_reasons || []).length ? "clip-dirty" : "";
+      return `<div class="timeline-clip clip-sub ${sel} ${drt}" data-kind="segment" data-id="${esc(s.id)}" style="left:${pct(s.start)};width:${widthPct(s.start, s.end)}" title="${esc(s.dst_text)}">${esc(s.dst_text || s.src_text || s.id)}</div>`;
+    }).join("");
+
+    const camClips = tr.camera.map((c) => {
+      const sel = state.filmSelectedKind === "scene" && state.filmSelectedId === c.scene_id ? "clip-selected" : "";
+      const effCnt = (c.effects || []).length;
+      return `<div class="timeline-clip clip-cam ${sel}" data-kind="scene" data-id="${esc(c.scene_id)}" style="left:${pct(c.start)};width:${widthPct(c.start, c.end)}" title="${esc(c.shot_type)} (${effCnt} hiệu ứng)">${esc(c.shot_type)}${effCnt ? ` · ${effCnt}fx` : ""}</div>`;
+    }).join("");
+
+    let inspectorHtml = `<div class="row-desc">Chọn một cảnh hoặc câu thoại trên timeline để chỉnh sửa.</div>`;
+    if (state.filmSelectedKind === "segment") {
+      const seg = tr.subtitles.find((s) => s.id === state.filmSelectedId);
+      if (seg) {
+        inspectorHtml = `
+          <div class="inspector-card">
+            <div class="row-title"><strong>Câu thoại: ${esc(seg.id)}</strong> ${(seg.dirty_reasons || []).length ? `<span class="badge badge-warn">● Bẩn: ${esc(seg.dirty_reasons.join(", "))}</span>` : `<span class="badge badge-ok">Sạch</span>`}</div>
+            <label class="field-lbl">Phụ đề hiển thị (dst_text)</label>
+            <textarea id="fs-edit-dst" class="input-sm" rows="3">${esc(seg.dst_text)}</textarea>
+            <div class="inspector-row">
+              <div>
+                <label class="field-lbl">Người nói</label>
+                <input id="fs-edit-spk" class="input-sm" value="${esc(seg.speaker)}" />
+              </div>
+              <div>
+                <label class="field-lbl">Bắt đầu / Kết thúc (s)</label>
+                <div style="display:flex;gap:6px">
+                  <input id="fs-edit-start" class="input-sm" type="number" step="0.1" value="${esc(seg.start)}" />
+                  <input id="fs-edit-end" class="input-sm" type="number" step="0.1" value="${esc(seg.end)}" />
+                </div>
+              </div>
+            </div>
+            <button class="btn btn-primary btn-sm" id="fs-btn-save-seg">💾 Lưu &amp; Cập nhật Dirty Graph</button>
+          </div>
+        `;
+      }
+    } else if (state.filmSelectedKind === "scene") {
+      const sc = tr.video_scenes.find((x) => x.id === state.filmSelectedId);
+      if (sc) {
+        inspectorHtml = `
+          <div class="inspector-card">
+            <div class="row-title"><strong>Cảnh: ${esc(sc.id)}</strong> ${sc.dirty ? `<span class="badge badge-warn">● Bẩn</span>` : `<span class="badge badge-ok">Sạch</span>`}</div>
+            <div class="inspector-row">
+              <div>
+                <label class="field-lbl">Thời lượng cảnh (s)</label>
+                <input id="fs-sc-dur" class="input-sm" type="number" step="0.1" min="0.2" value="${esc(sc.duration)}" />
+              </div>
+              <div>
+                <label class="field-lbl">Chế độ Camera</label>
+                <select id="fs-sc-cam" class="input-sm">
+                  <option value="hold">Giữ yên (hold)</option>
+                  <option value="zoom_in">Phóng vào (zoom_in)</option>
+                  <option value="zoom_out">Thu ra (zoom_out)</option>
+                  <option value="pan_lr">Lia ngang (pan_lr)</option>
+                </select>
+              </div>
+            </div>
+            <div class="row-desc">Loại góc máy: <strong>${esc(sc.shot_type)}</strong> · Địa điểm: <strong>${esc(sc.location || "—")}</strong> · Ánh sáng: <strong>${esc(sc.lighting || "—")}</strong></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-primary btn-sm" id="fs-btn-save-sc">💾 Lưu cảnh</button>
+              <button class="btn btn-sm" id="fs-btn-auto-cam">🎥 Tự đạo diễn Camera</button>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    const subQa = qa.subtitle_qa || { ok: true, issue_count: 0, issues: [] };
+    const contQa = qa.continuity_qa || { ok: true, issue_count: 0, issues: [] };
+    const avWarns = qa.av_sync_warnings || [];
+    const diff = qa.history_diff || { snapshot_count: 0, changed_segments: [] };
+    const diffRows = (diff.changed_segments || []).map((c) => `
+      <div class="diff-row">
+        <div><strong>${esc(c.id)}</strong> · <code>${esc(c.field)}</code></div>
+        <div class="row-desc">Trước: ${esc(c.before)} → Sau: <strong>${esc(c.after)}</strong></div>
+      </div>
+    `).join("") || `<div class="row-desc">Chưa có thay đổi nào so với bản chụp gần nhất (${diff.snapshot_count || 0} bản lưu).</div>`;
+
+    $("content").innerHTML = `
+      ${projectBar}
+      <div class="film-studio-grid">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Xem trước khung hình (${esc(data.project.name)})</h2>
+            <span class="badge ${dirty.is_clean ? "badge-ok" : "badge-warn"}">${dirty.is_clean ? "Sạch" : `${(plan.rebuild_scenes || []).length} cảnh cần dựng`}</span>
+          </div>
+          <div class="preview-stage">
+            ${state.filmPreviewUrl
+              ? `<img id="fs-preview-img" src="${state.filmPreviewUrl}" alt="Khung xem trước nzm" />`
+              : `<div class="preview-placeholder">Nhấn <strong>🖼 Xem trước khung</strong> để gọi <code>nzm.exe preview</code> dựng PNG thật.</div>`}
+          </div>
+          <div class="preview-controls">
+            <label class="field-lbl" style="margin:0">Mốc (giây):</label>
+            <input id="fs-preview-at" class="input-sm" type="number" step="0.1" min="0" value="${esc(state.filmPreviewAt)}" style="width:90px" />
+            <button class="btn btn-primary btn-sm" id="fs-btn-preview">🖼 Xem trước khung</button>
+            <span class="row-desc">Tổng thời lượng: ${esc(totalDur)}s</span>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2 class="panel-title">Bảng thuộc tính</h2></div>
+          ${inspectorHtml}
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Timeline 4 Track</h2>
+          <div class="row-desc">Nhấn vào clip để chỉnh sửa · Viền vàng (●) là phần đang bẩn</div>
+        </div>
+        <div class="timeline-board">
+          <div class="timeline-track"><div class="timeline-label">Hình / Cảnh</div><div class="timeline-lane">${sceneClips}</div></div>
+          <div class="timeline-track"><div class="timeline-label">Giọng đọc</div><div class="timeline-lane">${voiceClips}</div></div>
+          <div class="timeline-track"><div class="timeline-label">Phụ đề</div><div class="timeline-lane">${subClips}</div></div>
+          <div class="timeline-track"><div class="timeline-label">Camera</div><div class="timeline-lane">${camClips}</div></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Duyệt QA trước khi xuất MP4 &amp; So sánh Trước/Sau</h2>
+            <p class="panel-sub">Tỷ lệ cảnh tái sử dụng được: ${Math.round((plan.saved_scenes_ratio || 0) * 100)}%</p>
+          </div>
+          <div class="row-actions" style="flex-wrap:wrap">
+            <button class="btn btn-sm" id="fs-btn-qa">🔍 Chạy QA</button>
+            <select id="fs-export-mode" class="input-sm">
+              <option value="incremental">Xuất gia tăng (Incremental)</option>
+              <option value="full">Xuất toàn tập (Full)</option>
+            </select>
+            <select id="fs-export-backend" class="input-sm">
+              <option value="auto">Backend: auto</option>
+              <option value="gpu">Backend: gpu (nghiêm ngặt)</option>
+              <option value="cpu">Backend: cpu</option>
+            </select>
+            <button class="btn btn-primary btn-sm" id="fs-btn-export">🚀 Đưa vào Dây chuyền xuất</button>
+          </div>
+        </div>
+        <div class="qa-panel">
+          <div class="qa-card">
+            <div class="row-title"><strong>Phụ đề</strong> <span class="badge ${subQa.ok ? "badge-ok" : "badge-danger"}">${subQa.ok ? "OK" : `${subQa.issue_count} lỗi`}</span></div>
+            <div class="row-desc">${(subQa.issues || []).map((i) => esc(i.message)).join(" · ") || "Bố cục phụ đề đạt chuẩn an toàn."}</div>
+          </div>
+          <div class="qa-card">
+            <div class="row-title"><strong>Continuity (5 luật)</strong> <span class="badge ${contQa.ok ? "badge-ok" : "badge-warn"}">${contQa.ok ? "OK" : `${contQa.issue_count} cảnh báo`}</span></div>
+            <div class="row-desc">${(contQa.issues || []).map((i) => esc(i.message || i.code)).join(" · ") || "Nhất quán hướng nhìn/ánh sáng/vị trí."}</div>
+          </div>
+          <div class="qa-card">
+            <div class="row-title"><strong>Đồng bộ A/V</strong> <span class="badge ${avWarns.length ? "badge-warn" : "badge-ok"}">${avWarns.length ? `${avWarns.length} cảnh báo` : "OK"}</span></div>
+            <div class="row-desc">${avWarns.map((w) => esc(w.message)).join(" · ") || "Thời lượng lời thoại khớp khung cảnh."}</div>
+          </div>
+        </div>
+        <div style="margin-top:12px">
+          <div class="field-lbl">Thay đổi so với bản chụp trước (${esc(diff.compared_with || "—")})</div>
+          <div class="list-stack" style="margin-top:6px">${diffRows}</div>
+        </div>
+      </div>
+    `;
+
+    bindFilmStudioBar();
+    document.querySelectorAll(".timeline-clip").forEach((el) => {
+      el.onclick = () => {
+        state.filmSelectedKind = el.dataset.kind;
+        state.filmSelectedId = el.dataset.id;
+        renderFilmStudio();
+      };
+    });
+    if ($("fs-btn-preview")) {
+      $("fs-btn-preview").onclick = async () => {
+        const at = Number($("fs-preview-at").value || 0);
+        state.filmPreviewAt = at;
+        const scId = state.filmSelectedKind === "scene" ? state.filmSelectedId : "";
+        try {
+          const res = await api("/api/studio/preview", "POST", { project_dir: state.filmStudioPath, scene_id: scId, at_sec: at });
+          state.filmPreviewUrl = res.png_data_url || "";
+          toast(`Đã dựng khung xem trước ${res.scene_id} (${res.elapsed_ms} ms).`);
+          renderFilmStudio();
+        } catch (e) { toast(e.message, "error"); }
+      };
+    }
+    if ($("fs-btn-save-seg")) {
+      $("fs-btn-save-seg").onclick = async () => {
+        try {
+          const res = await api("/api/studio/segment/update", "POST", {
+            project_dir: state.filmStudioPath,
+            segment_id: state.filmSelectedId,
+            dst_text: $("fs-edit-dst").value,
+            speaker: $("fs-edit-spk").value,
+            start: Number($("fs-edit-start").value),
+            end: Number($("fs-edit-end").value),
+          });
+          state.filmStudioData = res.state;
+          state.filmQaData = null;
+          toast("Đã lưu câu thoại & cập nhật Dirty Graph.");
+          renderFilmStudio();
+        } catch (e) { toast(e.message, "error"); }
+      };
+    }
+    if ($("fs-btn-save-sc")) {
+      $("fs-btn-save-sc").onclick = async () => {
+        try {
+          const res = await api("/api/studio/scene/update", "POST", {
+            project_dir: state.filmStudioPath,
+            scene_id: state.filmSelectedId,
+            duration: Number($("fs-sc-dur").value),
+            camera_preset: $("fs-sc-cam").value,
+          });
+          state.filmStudioData = res.state;
+          state.filmQaData = null;
+          toast("Đã lưu cảnh & camera.");
+          renderFilmStudio();
+        } catch (e) { toast(e.message, "error"); }
+      };
+    }
+    if ($("fs-btn-auto-cam")) {
+      $("fs-btn-auto-cam").onclick = async () => {
+        try {
+          const res = await api("/api/studio/scene/update", "POST", {
+            project_dir: state.filmStudioPath,
+            scene_id: state.filmSelectedId,
+            auto_direct_camera: true,
+          });
+          state.filmStudioData = res.state;
+          toast("Đã chạy Camera Director cho cảnh.");
+          renderFilmStudio();
+        } catch (e) { toast(e.message, "error"); }
+      };
+    }
+    if ($("fs-btn-qa")) {
+      $("fs-btn-qa").onclick = async () => {
+        try {
+          state.filmQaData = await api("/api/studio/qa", "POST", { project_dir: state.filmStudioPath });
+          toast(state.filmQaData.ok ? "QA đạt chuẩn!" : "QA phát hiện cảnh báo/lỗi.", state.filmQaData.ok ? "ok" : "warn");
+          renderFilmStudio();
+        } catch (e) { toast(e.message, "error"); }
+      };
+    }
+    if ($("fs-btn-export")) {
+      $("fs-btn-export").onclick = async () => {
+        try {
+          const mode = $("fs-export-mode").value;
+          const backend = $("fs-export-backend").value;
+          const res = await api("/api/studio/export", "POST", { project_dir: state.filmStudioPath, mode, backend });
+          if (res.reused_all) toast("Toàn bộ cảnh đều sạch — không cần dựng lại!");
+          else toast(`Đã đưa job xuất (${mode}, ${backend}) vào Dây chuyền: ${res.job.id}`);
+        } catch (e) { toast(e.message, "error"); }
+      };
+    }
+  }
+
+  function bindFilmStudioBar() {
+    if ($("fs-proj-select")) {
+      $("fs-proj-select").onchange = async (e) => {
+        if (!e.target.value) return;
+        state.filmStudioPath = e.target.value;
+        state.filmPreviewUrl = "";
+        state.filmQaData = null;
+        state.filmSelectedId = "";
+        await refreshCurrentTab(false);
+      };
+    }
+    if ($("fs-btn-open")) {
+      $("fs-btn-open").onclick = async () => {
+        const p = $("fs-proj-path").value.trim();
+        if (!p) return toast("Nhập đường dẫn dự án *.nzmproject.", "warn");
+        try {
+          state.filmStudioData = await api(`/api/studio/project?path=${encodeURIComponent(p)}`);
+          state.filmStudioPath = state.filmStudioData.project.project_dir;
+          state.filmPreviewUrl = "";
+          state.filmQaData = null;
+          state.filmSelectedId = "";
+          renderFilmStudio();
+        } catch (e) { toast(e.message, "error"); }
+      };
+    }
+    if ($("fs-btn-demo")) {
+      $("fs-btn-demo").onclick = async () => {
+        try {
+          const res = await api("/api/studio/project/create-demo", "POST", {});
+          state.filmStudioData = res;
+          state.filmStudioPath = res.project.project_dir;
+          state.filmPreviewUrl = "";
+          state.filmQaData = null;
+          state.filmSelectedId = "";
+          const lp = await api("/api/studio/projects").catch(() => ({ projects: [] }));
+          state.filmStudioProjects = lp.projects || [];
+          toast("Đã tạo dự án phim mẫu Studio (3 cảnh).");
+          renderFilmStudio();
+        } catch (e) { toast(e.message, "error"); }
+      };
+    }
+    if ($("fs-btn-refresh")) {
+      $("fs-btn-refresh").onclick = () => refreshCurrentTab(false);
+    }
   }
 
   // --- Tab: Production Queue (Q3) ---
@@ -1200,6 +1585,7 @@
       ["guide", "GUIDE"],
       ["animation_design", "Hoạt hình 2D"],
       ["contract", "CONTRACT"],
+      ["ops_guide", "Vận hành & Khôi phục (1.0)"],
     ];
     const doc = state.docCache[state.docSlug];
     $("content").innerHTML = `

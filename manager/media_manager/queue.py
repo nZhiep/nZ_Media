@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import hashlib
 import json
 import os
@@ -12,12 +13,19 @@ import time
 import uuid
 from collections import deque
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from . import jobs as jobs_mod
 from . import paths, resources
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+_STILL_ACTIVE = 259
+_ERROR_ACCESS_DENIED = 5
+
+# Sổ đăng ký chủ sở hữu đang sống trong cùng tiến trình (Manager + MCP mở cùng queue.sqlite).
+_LIVE_OWNERS_LOCK = threading.Lock()
+_LIVE_OWNERS: set[str] = set()
 
 JOB_TERMINAL = frozenset({"done", "error", "cancelled"})
 STEP_DONE_OK = frozenset({"done", "skipped"})
@@ -35,7 +43,10 @@ CREATE TABLE IF NOT EXISTS jobs (
     started_at REAL,
     finished_at REAL,
     error TEXT NOT NULL DEFAULT '',
-    meta_json TEXT NOT NULL DEFAULT '{}'
+    meta_json TEXT NOT NULL DEFAULT '{}',
+    owner_id TEXT NOT NULL DEFAULT '',
+    owner_pid INTEGER NOT NULL DEFAULT 0,
+    lease_until REAL NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS job_steps (
@@ -58,6 +69,9 @@ CREATE TABLE IF NOT EXISTS job_steps (
     payload_json TEXT NOT NULL DEFAULT '{}',
     started_at REAL,
     finished_at REAL,
+    owner_id TEXT NOT NULL DEFAULT '',
+    owner_pid INTEGER NOT NULL DEFAULT 0,
+    lease_until REAL NOT NULL DEFAULT 0,
     UNIQUE(job_id, step_key)
 );
 
@@ -139,6 +153,120 @@ def _cleanup_partial_files(output_path: str) -> list[str]:
 
 def _hash_sidecar(output_path: str) -> Path:
     return Path(str(output_path) + ".nzmhash")
+
+
+def _write_hash_sidecar(output_path: str, input_hash: str) -> None:
+    out_p = Path(output_path)
+    if not input_hash or not out_p.is_file():
+        return
+    try:
+        st = out_p.stat()
+        sidecar = _hash_sidecar(output_path)
+        tmp = sidecar.with_name(sidecar.name + ".tmp")
+        payload = {
+            "input_hash": input_hash,
+            "size": int(st.st_size),
+            "mtime_ns": int(st.st_mtime_ns),
+        }
+        tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, sidecar)
+    except OSError:
+        pass
+
+
+def _is_pid_alive(pid: int) -> bool:
+    try:
+        pid_int = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid_int <= 0:
+        return False
+    if os.name == "nt":
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+
+        handle = kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid_int)
+        if not handle:
+            return ctypes.get_last_error() == _ERROR_ACCESS_DENIED
+        try:
+            exit_code = wintypes.DWORD(0)
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return False
+            return exit_code.value == _STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid_int, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def _is_owner_alive(owner_id: str, owner_pid: int, lease_until: float, now: float) -> bool:
+    oid = str(owner_id or "").strip()
+    if not oid:
+        return False
+    with _LIVE_OWNERS_LOCK:
+        if oid in _LIVE_OWNERS:
+            return True
+    if owner_pid == os.getpid():
+        # Cùng PID nhưng không còn trong _LIVE_OWNERS => instance đã stop()/đã đóng.
+        return False
+    if owner_pid > 0 and _is_pid_alive(owner_pid):
+        return lease_until <= 0.0 or lease_until > now
+    return False
+
+
+@contextlib.contextmanager
+def _write_tx(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    """Giao dịch ghi nguyên tử `BEGIN IMMEDIATE` chống tranh chấp giữa Manager và MCP."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield conn
+        conn.execute("COMMIT")
+    except Exception:
+        try:
+            conn.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        raise
+
+
+def _migrate_schema(conn: sqlite3.Connection) -> None:
+    for table in ("jobs", "job_steps"):
+        cols = {str(r["name"]) for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        if "owner_id" not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''")
+        if "owner_pid" not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN owner_pid INTEGER NOT NULL DEFAULT 0")
+        if "lease_until" not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN lease_until REAL NOT NULL DEFAULT 0")
+
+
+def _verify_rendered_output(output_path: str) -> None:
+    """Xác minh file đầu ra tồn tại, khác rỗng và đúng header container với MP4/MOV/M4V."""
+    out_p = Path(output_path)
+    if not out_p.is_file():
+        raise RuntimeError(f"Đầu ra dự kiến không tồn tại: {out_p}")
+    size = out_p.stat().st_size
+    if size <= 0:
+        raise RuntimeError(f"Đầu ra dự kiến rỗng (0 byte): {out_p}")
+    if out_p.suffix.lower() in (".mp4", ".m4v", ".mov"):
+        with open(out_p, "rb") as fh:
+            header = fh.read(64)
+        if b"ftyp" not in header:
+            raise RuntimeError(f"File video không có header ISO BMFF hợp lệ (ftyp): {out_p}")
 
 
 class StepContext:
@@ -276,11 +404,16 @@ class ProductionQueue:
         retry_backoff_base_s: float = 5.0,
         max_concurrent_steps: int = 2,
         auto_start: bool = False,
+        lease_ttl_s: float = 15.0,
     ) -> None:
         self.db_path = Path(db_path) if db_path is not None else (paths.SYSTEM_DATA_DIR / "queue.sqlite")
         self.governor = governor if governor is not None else resources.GOVERNOR
         self.retry_backoff_base_s = float(retry_backoff_base_s)
         self.max_concurrent_steps = max(1, int(max_concurrent_steps))
+        self.lease_ttl_s = max(1.0, float(lease_ttl_s))
+        self.owner_id = f"pid:{os.getpid()}:q:{uuid.uuid4().hex[:8]}"
+        with _LIVE_OWNERS_LOCK:
+            _LIVE_OWNERS.add(self.owner_id)
 
         self._cond = threading.Condition(threading.RLock())
         self._stop_event = threading.Event()
@@ -298,14 +431,18 @@ class ProductionQueue:
         if auto_start:
             self.start()
 
-    def _connect(self) -> sqlite3.Connection:
+    def _connect(self, *, autocommit: bool = False) -> sqlite3.Connection:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self.db_path), timeout=10.0)
+        kwargs: dict[str, Any] = {"timeout": 15.0}
+        if autocommit:
+            kwargs["isolation_level"] = None
+        conn = sqlite3.connect(str(self.db_path), **kwargs)
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute("PRAGMA busy_timeout=15000;")
         conn.execute("PRAGMA foreign_keys=ON;")
-        conn.execute("PRAGMA busy_timeout=5000;")
+        if not self._initialized:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA synchronous=NORMAL;")
         return conn
 
     def _ensure_initialized(self) -> None:
@@ -315,6 +452,7 @@ class ProductionQueue:
             with contextlib.closing(self._connect()) as conn:
                 with conn:
                     conn.executescript(_SCHEMA_SQL)
+                    _migrate_schema(conn)
             self._initialized = True
             self.recover_on_startup()
 
@@ -334,11 +472,15 @@ class ProductionQueue:
             if exe is None:
                 raise RuntimeError("Không tìm thấy dist\\nzm.exe.")
             args = [str(x) for x in (ctx.payload.get("args") or [])]
-            rc, out = ctx.run_cmd([str(exe), *args], cwd=paths.ROOT_DIR)
+            cwd_raw = str(ctx.payload.get("cwd") or "").strip()
+            cwd_path = Path(cwd_raw) if cwd_raw else paths.ROOT_DIR
+            rc, out = ctx.run_cmd([str(exe), *args], cwd=cwd_path)
             if rc != 0:
                 raise RuntimeError(f"nzm thoát mã {rc}: {out[-300:]}")
+            if ctx.output_path and ctx.payload.get("verify_output", True):
+                _verify_rendered_output(ctx.output_path)
             ctx.progress(100)
-            return {"ok": True, "stdout": out[-1000:]}
+            return {"ok": True, "stdout": out[-1000:], "output_path": ctx.output_path}
 
         def _python_tool(ctx: StepContext) -> dict[str, Any]:
             py = paths.find_zero_torch_python()
@@ -365,6 +507,8 @@ class ProductionQueue:
 
     def start(self) -> None:
         self._ensure_initialized()
+        with _LIVE_OWNERS_LOCK:
+            _LIVE_OWNERS.add(self.owner_id)
         with self._cond:
             if self._scheduler_thread is not None and self._scheduler_thread.is_alive():
                 return
@@ -388,23 +532,52 @@ class ProductionQueue:
         for w in workers:
             if w.is_alive():
                 w.join(timeout=timeout_s)
+        with _LIVE_OWNERS_LOCK:
+            _LIVE_OWNERS.discard(self.owner_id)
+
+    def _refresh_lease(self, job_id: str, step_id: int) -> None:
+        if not self._initialized:
+            return
+        lease = time.time() + self.lease_ttl_s
+        try:
+            with contextlib.closing(self._connect()) as conn:
+                with conn:
+                    conn.execute(
+                        "UPDATE job_steps SET lease_until=? WHERE id=? AND owner_id=?",
+                        (lease, step_id, self.owner_id),
+                    )
+                    conn.execute(
+                        "UPDATE jobs SET lease_until=?, updated_at=? WHERE id=? AND owner_id=?",
+                        (lease, time.time(), job_id, self.owner_id),
+                    )
+        except sqlite3.Error:
+            pass
 
     def recover_on_startup(self) -> dict[str, Any]:
-        """Quét tác vụ/bước còn kẹt ở running/waiting_resource sau khi mất điện/tắt ngang."""
+        """Chỉ khôi phục các bước/job mồ côi khi chủ sở hữu cũ đã dừng hoặc hết lease."""
         now = time.time()
         recovered_jobs: set[str] = set()
         cleaned_files: list[str] = []
-        with contextlib.closing(self._connect()) as conn:
-            with conn:
+        with contextlib.closing(self._connect(autocommit=True)) as conn:
+            with _write_tx(conn):
                 stuck_steps = conn.execute(
-                    "SELECT id, job_id, step_key, output_path FROM job_steps "
-                    "WHERE status IN ('running', 'waiting_resource')"
+                    "SELECT id, job_id, step_key, output_path, owner_id, owner_pid, lease_until "
+                    "FROM job_steps WHERE status IN ('running', 'waiting_resource')"
                 ).fetchall()
                 for row in stuck_steps:
+                    if _is_owner_alive(
+                        str(row["owner_id"] or ""),
+                        int(row["owner_pid"] or 0),
+                        float(row["lease_until"] or 0.0),
+                        now,
+                    ):
+                        # Phiên khác vẫn đang chạy hợp lệ — TUYỆT ĐỐI không đụng trạng thái hay file .part!
+                        continue
                     cleaned = _cleanup_partial_files(row["output_path"])
                     cleaned_files.extend(cleaned)
                     conn.execute(
-                        "UPDATE job_steps SET status='interrupted', error=? WHERE id=?",
+                        "UPDATE job_steps SET status='interrupted', error=?, owner_id='', owner_pid=0, lease_until=0 "
+                        "WHERE id=?",
                         ("Bị gián đoạn do khởi động lại.", row["id"]),
                     )
                     conn.execute(
@@ -414,14 +587,29 @@ class ProductionQueue:
                     recovered_jobs.add(row["job_id"])
 
                 stuck_jobs = conn.execute(
-                    "SELECT id FROM jobs WHERE status IN ('running', 'waiting_resource')"
+                    "SELECT id, owner_id, owner_pid, lease_until FROM jobs "
+                    "WHERE status IN ('running', 'waiting_resource')"
                 ).fetchall()
                 for row in stuck_jobs:
-                    recovered_jobs.add(row["id"])
+                    if _is_owner_alive(
+                        str(row["owner_id"] or ""),
+                        int(row["owner_pid"] or 0),
+                        float(row["lease_until"] or 0.0),
+                        now,
+                    ):
+                        continue
+                    active_cnt = conn.execute(
+                        "SELECT COUNT(*) AS cnt FROM job_steps "
+                        "WHERE job_id=? AND status IN ('running', 'waiting_resource')",
+                        (row["id"],),
+                    ).fetchone()["cnt"]
+                    if int(active_cnt) == 0:
+                        recovered_jobs.add(row["id"])
 
                 for jid in recovered_jobs:
                     conn.execute(
-                        "UPDATE jobs SET status='interrupted', updated_at=?, error=? WHERE id=?",
+                        "UPDATE jobs SET status='interrupted', updated_at=?, error=?, owner_id='', owner_pid=0, lease_until=0 "
+                        "WHERE id=?",
                         (now, "Bị gián đoạn do khởi động lại — có thể Tiếp tục.", jid),
                     )
         return {"recovered_jobs": sorted(recovered_jobs), "cleaned_files": cleaned_files}
@@ -453,25 +641,40 @@ class ProductionQueue:
         if not out_path or not in_hash:
             return False
         op = Path(out_path)
-        if not op.is_file() or op.stat().st_size <= 0:
+        if not op.is_file():
+            return False
+        try:
+            st = op.stat()
+        except OSError:
+            return False
+        if st.st_size <= 0:
             return False
         payload = json.loads(step_row["payload_json"] or "{}")
         if str(payload.get("expected_valid_hash") or "") == in_hash:
             return True
         sidecar = _hash_sidecar(out_path)
         if sidecar.is_file():
+            # Sidecar là nguồn sự thật của file hiện đang nằm trên đĩa — không fallback về lịch sử cũ nếu lệch!
             try:
-                if sidecar.read_text(encoding="utf-8").strip() == in_hash:
-                    return True
-            except OSError:
-                pass
+                raw = sidecar.read_text(encoding="utf-8").strip()
+                if raw.startswith("{"):
+                    obj = json.loads(raw)
+                    return (
+                        isinstance(obj, dict)
+                        and str(obj.get("input_hash") or "") == in_hash
+                        and int(obj.get("size", -1)) == int(st.st_size)
+                    )
+                return raw == in_hash
+            except (OSError, json.JSONDecodeError, ValueError):
+                return False
+        # Chỉ khi không có sidecar: kiểm tra lần chạy GẦN NHẤT đã ghi `output_path` (tránh lỗi 30→25→30).
         prev = conn.execute(
-            "SELECT s.id FROM job_steps s JOIN jobs j ON s.job_id=j.id "
-            "WHERE j.project_path=? AND s.step_key=? AND s.input_hash=? AND s.output_path=? "
-            "AND s.status IN ('done', 'skipped') AND s.job_id != ? LIMIT 1",
-            (project_path, step_row["step_key"], in_hash, out_path, step_row["job_id"]),
+            "SELECT s.input_hash FROM job_steps s "
+            "WHERE s.output_path=? AND s.status IN ('done', 'skipped') AND s.job_id != ? "
+            "ORDER BY COALESCE(s.finished_at, 0) DESC, s.id DESC LIMIT 1",
+            (out_path, step_row["job_id"]),
         ).fetchone()
-        return prev is not None
+        return prev is not None and str(prev["input_hash"] or "") == in_hash
 
     def submit(
         self,
@@ -539,32 +742,47 @@ class ProductionQueue:
         return job
 
     def _pick_ready_step(self) -> tuple[sqlite3.Row, str] | None:
-        with contextlib.closing(self._connect()) as conn:
-            job_rows = conn.execute(
-                "SELECT id, project_path, status FROM jobs "
-                "WHERE status IN ('queued', 'running') "
-                "ORDER BY priority ASC, created_at ASC"
-            ).fetchall()
-            for jr in job_rows:
-                jid = jr["id"]
-                with self._cond:
-                    if jid in self._active_workers or jid in self._pause_requested:
-                        continue
-                step_rows = conn.execute(
-                    "SELECT * FROM job_steps WHERE job_id=? ORDER BY position ASC",
-                    (jid,),
+        now = time.time()
+        # Lấy snapshot trạng thái trong bộ nhớ TRƯỚC khi mở giao dịch SQLite để tránh đảo thứ tự khóa.
+        with self._cond:
+            busy_ids = set(self._active_workers.keys()) | set(self._pause_requested)
+        with contextlib.closing(self._connect(autocommit=True)) as conn:
+            with _write_tx(conn):
+                job_rows = conn.execute(
+                    "SELECT id, project_path, status FROM jobs "
+                    "WHERE status IN ('queued', 'running') "
+                    "ORDER BY priority ASC, created_at ASC"
                 ).fetchall()
-                status_by_key = {sr["step_key"]: sr["status"] for sr in step_rows}
-                for sr in step_rows:
-                    if sr["status"] != "queued":
+                for jr in job_rows:
+                    jid = jr["id"]
+                    if jid in busy_ids:
                         continue
-                    deps = json.loads(sr["depends_on_json"] or "[]")
-                    if all(status_by_key.get(d) in STEP_DONE_OK for d in deps):
-                        if self._is_step_valid_for_skip(conn, jr["project_path"], sr):
-                            now = time.time()
-                            with conn:
+                    step_rows = conn.execute(
+                        "SELECT * FROM job_steps WHERE job_id=? ORDER BY position ASC",
+                        (jid,),
+                    ).fetchall()
+                    # Chặn 2 phiên chạy trùng cùng một job nếu phiên kia đang giữ bước sống.
+                    if any(
+                        sr["status"] in ("running", "waiting_resource")
+                        and _is_owner_alive(
+                            str(sr["owner_id"] or ""),
+                            int(sr["owner_pid"] or 0),
+                            float(sr["lease_until"] or 0.0),
+                            now,
+                        )
+                        for sr in step_rows
+                    ):
+                        continue
+                    status_by_key = {sr["step_key"]: sr["status"] for sr in step_rows}
+                    for sr in step_rows:
+                        if sr["status"] != "queued":
+                            continue
+                        deps = json.loads(sr["depends_on_json"] or "[]")
+                        if all(status_by_key.get(d) in STEP_DONE_OK for d in deps):
+                            if self._is_step_valid_for_skip(conn, jr["project_path"], sr):
                                 conn.execute(
-                                    "UPDATE job_steps SET status='skipped', progress=100, finished_at=? WHERE id=?",
+                                    "UPDATE job_steps SET status='skipped', progress=100, finished_at=?, "
+                                    "owner_id='', owner_pid=0, lease_until=0 WHERE id=?",
                                     (now, sr["id"]),
                                 )
                                 conn.execute(
@@ -572,15 +790,29 @@ class ProductionQueue:
                                     (jid, sr["step_key"], now, "info", "Bỏ qua (đầu ra còn hợp lệ theo input_hash)."),
                                 )
                                 conn.execute("UPDATE jobs SET updated_at=? WHERE id=?", (now, jid))
-                            status_by_key[sr["step_key"]] = "skipped"
-                            continue
-                        return sr, jr["project_path"]
-                # Nếu tất cả bước đã xong/skip thì chốt job done
-                if step_rows and all(sr["status"] in STEP_DONE_OK for sr in step_rows):
-                    now = time.time()
-                    with conn:
+                                status_by_key[sr["step_key"]] = "skipped"
+                                continue
+                            # Nhận quyền thực thi nguyên tử trước khi nhả transaction.
+                            claim_status = "waiting_resource" if sr["resource_class"] else "running"
+                            lease = now + self.lease_ttl_s
+                            cur = conn.execute(
+                                "UPDATE job_steps SET status=?, owner_id=?, owner_pid=?, lease_until=? "
+                                "WHERE id=? AND status='queued'",
+                                (claim_status, self.owner_id, os.getpid(), lease, sr["id"]),
+                            )
+                            if cur.rowcount != 1:
+                                continue
+                            conn.execute(
+                                "UPDATE jobs SET status=?, owner_id=?, owner_pid=?, lease_until=?, updated_at=? "
+                                "WHERE id=?",
+                                (claim_status, self.owner_id, os.getpid(), lease, now, jid),
+                            )
+                            return sr, jr["project_path"]
+                    # Nếu tất cả bước đã xong/skip thì chốt job done
+                    if step_rows and all(sr["status"] in STEP_DONE_OK for sr in step_rows):
                         conn.execute(
-                            "UPDATE jobs SET status='done', updated_at=?, finished_at=? WHERE id=?",
+                            "UPDATE jobs SET status='done', updated_at=?, finished_at=?, "
+                            "owner_id='', owner_pid=0, lease_until=0 WHERE id=?",
                             (now, now, jid),
                         )
                         conn.execute(
@@ -637,6 +869,17 @@ class ProductionQueue:
             handler = self._handlers.get(handler_kind)
 
         lease_id: str | None = None
+        hb_stop = threading.Event()
+
+        def _heartbeat_loop() -> None:
+            interval = max(0.2, min(4.0, self.lease_ttl_s / 3.0))
+            while not hb_stop.wait(interval):
+                if self._stop_event.is_set() or cancel_ev.is_set():
+                    break
+                self._refresh_lease(jid, step_id)
+
+        hb_thread = threading.Thread(target=_heartbeat_loop, name=f"nzm-hb-{jid[:6]}", daemon=True)
+        hb_thread.start()
         try:
             if cancel_ev.is_set() or self._stop_event.is_set():
                 raise jobs_mod.JobCancelled("Tác vụ đã bị hủy.")
@@ -645,15 +888,16 @@ class ProductionQueue:
 
             if resource_class:
                 now = time.time()
+                lease = now + self.lease_ttl_s
                 with contextlib.closing(self._connect()) as conn:
                     with conn:
                         conn.execute(
-                            "UPDATE job_steps SET status='waiting_resource' WHERE id=?",
-                            (step_id,),
+                            "UPDATE job_steps SET status='waiting_resource', owner_id=?, owner_pid=?, lease_until=? WHERE id=?",
+                            (self.owner_id, os.getpid(), lease, step_id),
                         )
                         conn.execute(
-                            "UPDATE jobs SET status='waiting_resource', updated_at=? WHERE id=?",
-                            (now, jid),
+                            "UPDATE jobs SET status='waiting_resource', owner_id=?, owner_pid=?, lease_until=?, updated_at=? WHERE id=?",
+                            (self.owner_id, os.getpid(), lease, now, jid),
                         )
                 try:
                     ls = self.governor.acquire(
@@ -672,16 +916,25 @@ class ProductionQueue:
                 attempts += 1
                 t0 = time.monotonic()
                 now = time.time()
+                lease = now + self.lease_ttl_s
                 with contextlib.closing(self._connect()) as conn:
                     with conn:
                         conn.execute(
-                            "UPDATE job_steps SET status='running', attempts=?, started_at=?, error='' WHERE id=?",
-                            (attempts, now, step_id),
+                            "UPDATE job_steps SET status='running', attempts=?, started_at=?, error='', "
+                            "owner_id=?, owner_pid=?, lease_until=? WHERE id=?",
+                            (attempts, now, self.owner_id, os.getpid(), lease, step_id),
                         )
                         conn.execute(
-                            "UPDATE jobs SET status='running', started_at=COALESCE(started_at, ?), updated_at=? WHERE id=?",
-                            (now, now, jid),
+                            "UPDATE jobs SET status='running', started_at=COALESCE(started_at, ?), updated_at=?, "
+                            "owner_id=?, owner_pid=?, lease_until=? WHERE id=?",
+                            (now, now, self.owner_id, os.getpid(), lease, jid),
                         )
+                # Xóa sidecar cũ ngay trước khi chạy lại để lỗi giữa chừng không để lại hash cũ.
+                if out_path:
+                    try:
+                        _hash_sidecar(out_path).unlink(missing_ok=True)
+                    except OSError:
+                        pass
                 self._add_event(jid, skey, f"Bắt đầu bước '{skey}' (lần {attempts}).")
                 try:
                     handler(ctx)
@@ -689,15 +942,13 @@ class ProductionQueue:
                         raise jobs_mod.JobCancelled("Tác vụ đã bị hủy.")
                     dur_ms = int(round((time.monotonic() - t0) * 1000))
                     fin = time.time()
-                    if out_path and in_hash and Path(out_path).is_file():
-                        try:
-                            _hash_sidecar(out_path).write_text(in_hash, encoding="utf-8")
-                        except OSError:
-                            pass
+                    if out_path and in_hash:
+                        _write_hash_sidecar(out_path, in_hash)
                     with contextlib.closing(self._connect()) as conn:
                         with conn:
                             conn.execute(
-                                "UPDATE job_steps SET status='done', progress=100, duration_ms=?, finished_at=? WHERE id=?",
+                                "UPDATE job_steps SET status='done', progress=100, duration_ms=?, finished_at=?, "
+                                "owner_id='', owner_pid=0, lease_until=0 WHERE id=?",
                                 (dur_ms, fin, step_id),
                             )
                             conn.execute("UPDATE jobs SET updated_at=? WHERE id=?", (fin, jid))
@@ -718,11 +969,13 @@ class ProductionQueue:
                     with contextlib.closing(self._connect()) as conn:
                         with conn:
                             conn.execute(
-                                "UPDATE job_steps SET status='error', duration_ms=?, finished_at=?, error=? WHERE id=?",
+                                "UPDATE job_steps SET status='error', duration_ms=?, finished_at=?, error=?, "
+                                "owner_id='', owner_pid=0, lease_until=0 WHERE id=?",
                                 (dur_ms, fin, str(exc), step_id),
                             )
                             conn.execute(
-                                "UPDATE jobs SET status='error', updated_at=?, finished_at=?, error=? WHERE id=?",
+                                "UPDATE jobs SET status='error', updated_at=?, finished_at=?, error=?, "
+                                "owner_id='', owner_pid=0, lease_until=0 WHERE id=?",
                                 (fin, fin, f"Bước '{skey}' lỗi: {exc}", jid),
                             )
                     return
@@ -741,7 +994,8 @@ class ProductionQueue:
                     ).fetchall()
                     if rem and all(r["status"] in STEP_DONE_OK for r in rem):
                         conn.execute(
-                            "UPDATE jobs SET status='done', updated_at=?, finished_at=? WHERE id=?",
+                            "UPDATE jobs SET status='done', updated_at=?, finished_at=?, "
+                            "owner_id='', owner_pid=0, lease_until=0 WHERE id=?",
                             (now, now, jid),
                         )
                         conn.execute(
@@ -750,7 +1004,8 @@ class ProductionQueue:
                         )
                     elif paused:
                         conn.execute(
-                            "UPDATE jobs SET status='paused', updated_at=? WHERE id=?",
+                            "UPDATE jobs SET status='paused', updated_at=?, "
+                            "owner_id='', owner_pid=0, lease_until=0 WHERE id=?",
                             (now, jid),
                         )
                         conn.execute(
@@ -759,7 +1014,8 @@ class ProductionQueue:
                         )
                     else:
                         conn.execute(
-                            "UPDATE jobs SET status='queued', updated_at=? WHERE id=?",
+                            "UPDATE jobs SET status='queued', updated_at=?, "
+                            "owner_id='', owner_pid=0, lease_until=0 WHERE id=?",
                             (now, jid),
                         )
         except jobs_mod.JobCancelled:
@@ -768,12 +1024,14 @@ class ProductionQueue:
                 with contextlib.closing(self._connect()) as conn:
                     with conn:
                         conn.execute(
-                            "UPDATE job_steps SET status='cancelled', finished_at=? "
+                            "UPDATE job_steps SET status='cancelled', finished_at=?, "
+                            "owner_id='', owner_pid=0, lease_until=0 "
                             "WHERE job_id=? AND status NOT IN ('done','skipped','error')",
                             (now, jid),
                         )
                         conn.execute(
-                            "UPDATE jobs SET status='cancelled', updated_at=?, finished_at=? WHERE id=?",
+                            "UPDATE jobs SET status='cancelled', updated_at=?, finished_at=?, "
+                            "owner_id='', owner_pid=0, lease_until=0 WHERE id=?",
                             (now, now, jid),
                         )
                         conn.execute(
@@ -781,6 +1039,8 @@ class ProductionQueue:
                             (jid, skey, now, "warn", "⊘ Đã hủy tác vụ."),
                         )
         finally:
+            hb_stop.set()
+            hb_thread.join(timeout=1.0)
             if lease_id is not None:
                 self.governor.release(lease_id)
             with self._cond:
@@ -838,11 +1098,11 @@ class ProductionQueue:
                     for sr in interrupted:
                         _cleanup_partial_files(sr["output_path"])
                         conn.execute(
-                            "UPDATE job_steps SET status='queued', error='' WHERE id=?",
+                            "UPDATE job_steps SET status='queued', error='', owner_id='', owner_pid=0, lease_until=0 WHERE id=?",
                             (sr["id"],),
                         )
                     conn.execute(
-                        "UPDATE jobs SET status='queued', updated_at=?, error='' WHERE id=?",
+                        "UPDATE jobs SET status='queued', updated_at=?, error='', owner_id='', owner_pid=0, lease_until=0 WHERE id=?",
                         (now, job_id),
                     )
                     conn.execute(
@@ -872,11 +1132,11 @@ class ProductionQueue:
                     for sr in reset_rows:
                         _cleanup_partial_files(sr["output_path"])
                         conn.execute(
-                            "UPDATE job_steps SET status='queued', attempts=0, progress=0, error='' WHERE id=?",
+                            "UPDATE job_steps SET status='queued', attempts=0, progress=0, error='', owner_id='', owner_pid=0, lease_until=0 WHERE id=?",
                             (sr["id"],),
                         )
                     conn.execute(
-                        "UPDATE jobs SET status='queued', updated_at=?, finished_at=NULL, error='' WHERE id=?",
+                        "UPDATE jobs SET status='queued', updated_at=?, finished_at=NULL, error='', owner_id='', owner_pid=0, lease_until=0 WHERE id=?",
                         (now, job_id),
                     )
                     conn.execute(
@@ -907,12 +1167,12 @@ class ProductionQueue:
                     return self.get_job(job_id)
                 with conn:
                     conn.execute(
-                        "UPDATE job_steps SET status='cancelled', finished_at=? "
+                        "UPDATE job_steps SET status='cancelled', finished_at=?, owner_id='', owner_pid=0, lease_until=0 "
                         "WHERE job_id=? AND status NOT IN ('done','skipped','error')",
                         (now, job_id),
                     )
                     conn.execute(
-                        "UPDATE jobs SET status='cancelled', updated_at=?, finished_at=? WHERE id=?",
+                        "UPDATE jobs SET status='cancelled', updated_at=?, finished_at=?, owner_id='', owner_pid=0, lease_until=0 WHERE id=?",
                         (now, now, job_id),
                     )
                     conn.execute(

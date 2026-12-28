@@ -6,9 +6,9 @@ Bộ công cụ xử lý **Ảnh + Chữ tiếng Việt + Âm thanh + Video MP4 
 
 - `manager/` — Trung tâm **nZ Media System** (`media_manager`: giao diện quản lý desktop kiểu `nZ_System`, mở/dừng cả 5 app, chỉnh backend AI Zero-CUDA/Legacy, tải & kiểm chứng SHA-256 models, điều khiển `nZ VisionAI`, thử nhanh `nzm`, xem tài liệu & Doctor).
 - `nZ_Media.bat` / `nZ_Media.vbs` — Mở nhanh **nZ Media System** (`.vbs` chạy ẩn console).
-- `bin/` — Các lệnh CLI shims (`nzm.bat`, `nzm-sys.bat`, `nzcap.bat`, `nz-comic.bat`, `nztv.bat`, `nz-tts.bat`, `nzdl.bat`, `nz-vision.bat`).
+- `bin/` — Các lệnh CLI shims (**9 CLI shims**: `nzm.bat`, `nzm-sys.bat`, `nzm-mcp.bat`, `nzcap.bat`, `nz-comic.bat`, `nztv.bat`, `nz-tts.bat`, `nzdl.bat`, `nz-vision.bat`).
 - `crates/` — Workspace Rust chính gồm 13 crate (`nz_core`, `nz_audio`, `nz_image`, `nz_text`, `nz_effects`, `nz_videoio_mf`, `nz_gpu_d3d11`, `nz_animation`, `nz_recipe`, `nz_scan`, `nz_timeline`, `nz_ai`, `nz_cli`).
-- `tools/` — Công cụ Python/PowerShell đi kèm (bao gồm sidecar đổi giọng A9 `NZM-Voice`, căn chỉnh viseme, kiểm thử A6–A9).
+- `tools/` — Công cụ Python/PowerShell đi kèm (bao gồm `run_production_pipeline.py`, `stress_suite.py`, `bench_asr_wer.py`, sidecar đổi giọng A9 `NZM-Voice`, căn chỉnh viseme, kiểm thử A6–A9).
 - `examples/` — Dữ liệu và phim mẫu hoạt hình 2D (Bông, Mai...).
 - `dist/` — Binary `nzm.exe` dựng sẵn (tích hợp CLI AI không-CUDA: `models`, `transcribe`, `separate`, `classify`, `tts`).
 - `kho_nZ_SQL/` — Kho tài liệu/trạng thái nZ SQL 2 của `nZ_Media`.
@@ -68,6 +68,7 @@ Sau khi build, có thể đặt biến môi trường `NZM_EXE=D:\nZ_Media\targe
 - [ROADMAP_AI_ENGINE.md](ROADMAP_AI_ENGINE.md) — Lộ trình và tiêu chí nghiệm thu chuyển đổi AI (`M0–M6`).
 - [PRODUCTION_DESIGN.md](PRODUCTION_DESIGN.md) — Thiết kế kiến trúc giai đoạn sản xuất tự động (`NZM 0.2 → 1.0`: Resource Manager, `*.nzmproject`, Production Queue, AI tiếng Việt, MCP Server, Animation nâng cao, Studio).
 - [ROADMAP_PRODUCTION.md](ROADMAP_PRODUCTION.md) — Lộ trình triển khai & tiêu chí nghiệm thu giai đoạn `NZM 0.2 → 1.0` (`R0–R3`, `Q0–Q3`, `V0–V3`, `C0–C3`, `E0–E3`, `S0–S2`).
+- [OPERATIONS_GUIDE.md](OPERATIONS_GUIDE.md) — Hướng dẫn vận hành dây chuyền sản xuất tự động (`NZM 1.0`), giám sát tài nguyên, xử lý & khôi phục sự cố.
 
 ## Dung lượng thực tế
 
@@ -97,7 +98,7 @@ cargo build --release -p nz_cli
 New-Item -ItemType Directory -Force dist | Out-Null
 Copy-Item target\release\nzm.exe dist\nzm.exe -Force
 
-# 4. Tạo lại 8 CLI shim tương đối trong bin\
+# 4. Tạo lại 9 CLI shim tương đối trong bin\
 .\bin\nzm-sys.bat shims
 
 # 5. Tải các model AI cần dùng

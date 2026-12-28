@@ -146,7 +146,7 @@ class TestMediaServerApi(unittest.TestCase):
         for aid in ("caption_video", "comic_video_editor", "translate_video", "vi_tts", "video_downloader", "vision_ai"):
             self.assertIn(aid, ids)
 
-        for ep in ("/api/models", "/api/runtime", "/api/doctor", "/api/storage", "/api/docs/readme", "/api/docs/roadmap_prod", "/api/docs/prod_design"):
+        for ep in ("/api/models", "/api/runtime", "/api/doctor", "/api/storage", "/api/docs/readme", "/api/docs/roadmap_prod", "/api/docs/prod_design", "/api/docs/ops_guide"):
             st, _ = self._get(ep)
             self.assertEqual(st, 200, f"Endpoint {ep} thất bại")
 

@@ -572,3 +572,175 @@ def write_part_timelines(
 
         project.save()
     return written
+
+
+def _file_fingerprint(path: Path, *, max_full_hash_bytes: int = 32 * 1024 * 1024) -> str:
+    """Tính vân tay nội dung nhanh nhưng nhạy thay đổi cho file đầu vào timeline."""
+    import hashlib
+
+    if not path.is_file():
+        return "missing"
+    try:
+        st = path.stat()
+        size = int(st.st_size)
+        if size <= max_full_hash_bytes:
+            h = hashlib.sha256()
+            with open(path, "rb") as fh:
+                for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                    h.update(chunk)
+            return f"sha256:{h.hexdigest()}:{size}"
+        # File rất lớn (> 32 MB): kết hợp size + mtime_ns + SHA-256 của 1 MB đầu và 1 MB cuối.
+        h = hashlib.sha256()
+        sample = 1024 * 1024
+        with open(path, "rb") as fh:
+            h.update(fh.read(sample))
+            if size > sample:
+                fh.seek(max(0, size - sample))
+                h.update(fh.read(sample))
+        return f"fast:{size}:{int(st.st_mtime_ns)}:{h.hexdigest()}"
+    except OSError:
+        return "unreadable"
+
+
+def resolve_timeline_output(timeline_path: str | Path) -> tuple[Path, dict[str, Any]]:
+    """Đọc file timeline JSON và trả về `(đường_dẫn_MP4_thực_tế_đã_resolve, timeline_dict)`."""
+    import json
+
+    tp = Path(timeline_path).resolve()
+    if not tp.is_file():
+        raise FileNotFoundError(f"Không tìm thấy timeline: {tp}")
+    data = json.loads(tp.read_text(encoding="utf-8-sig"))
+    if not isinstance(data, dict):
+        raise ValueError(f"Timeline không phải JSON object: {tp}")
+    raw_out = str(data.get("output") or "").strip()
+    if not raw_out:
+        raise ValueError(f"Timeline thiếu trường 'output': {tp}")
+    op = Path(raw_out)
+    resolved = op.resolve() if op.is_absolute() else (tp.parent / op).resolve()
+    return resolved, data
+
+
+def _collect_rig_assets(rig_path: Path, seen: set[Path]) -> list[Path]:
+    import json
+
+    out: list[Path] = []
+    rp = rig_path.resolve()
+    if rp in seen:
+        return out
+    seen.add(rp)
+    out.append(rp)
+    if not rp.is_file():
+        return out
+    try:
+        rig = json.loads(rp.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError):
+        return out
+    if not isinstance(rig, dict):
+        return out
+    base = rp.parent
+
+    def _add_rel(val: Any) -> None:
+        if isinstance(val, str) and val.strip():
+            cand = Path(val.strip())
+            full = cand.resolve() if cand.is_absolute() else (base / cand).resolve()
+            if full not in seen:
+                seen.add(full)
+                out.append(full)
+
+    skel = rig.get("skeleton")
+    if isinstance(skel, dict):
+        _add_rel(skel.get("library"))
+        for bone in (skel.get("bones") or []):
+            if isinstance(bone, dict):
+                _add_rel(bone.get("image"))
+    for pose in (rig.get("poses") or {}).values():
+        if isinstance(pose, dict):
+            _add_rel(pose.get("image"))
+    eyes = rig.get("eyes")
+    if isinstance(eyes, dict):
+        _add_rel(eyes.get("open"))
+        _add_rel(eyes.get("closed"))
+    mouth = rig.get("mouth")
+    if isinstance(mouth, dict):
+        for k in ("closed", "half", "open", "round", "flat"):
+            _add_rel(mouth.get(k))
+    for expr in (rig.get("expressions") or {}).values():
+        if isinstance(expr, dict):
+            for grp in ("eyes", "mouth"):
+                g = expr.get(grp)
+                if isinstance(g, dict):
+                    for v in g.values():
+                        _add_rel(v)
+    return out
+
+
+def compute_timeline_input_hash(timeline_path: str | Path, backend: str = "auto") -> str:
+    """Tính khóa băm phụ thuộc TOÀN BỘ nội dung timeline + mọi tài nguyên đầu vào (SRT/ảnh/audio/rig)."""
+    import hashlib
+    import json
+    from .project import compute_hash
+
+    tp = Path(timeline_path).resolve()
+    if not tp.is_file():
+        raise FileNotFoundError(f"Không tìm thấy timeline: {tp}")
+    raw_bytes = tp.read_bytes()
+    tl_sha = hashlib.sha256(raw_bytes).hexdigest()
+    try:
+        data = json.loads(raw_bytes.decode("utf-8-sig"))
+    except json.JSONDecodeError:
+        return compute_hash({"backend": str(backend).strip().lower(), "timeline_sha256": tl_sha, "inputs": []})
+
+    base = tp.parent
+    refs: list[Path] = []
+    seen: set[Path] = set()
+
+    def _add_ref(val: Any) -> None:
+        if isinstance(val, str) and val.strip():
+            cand = Path(val.strip())
+            full = cand.resolve() if cand.is_absolute() else (base / cand).resolve()
+            if full not in seen:
+                seen.add(full)
+                refs.append(full)
+
+    if isinstance(data, dict):
+        for sc in (data.get("scenes") or []):
+            if isinstance(sc, dict):
+                _add_ref(sc.get("image"))
+                _add_ref(sc.get("video"))
+        captions = data.get("captions")
+        if isinstance(captions, dict):
+            _add_ref(captions.get("srt"))
+        audio = data.get("audio")
+        if isinstance(audio, dict):
+            _add_ref(audio.get("voice"))
+            for clip in (audio.get("clips") or []):
+                if isinstance(clip, dict):
+                    _add_ref(clip.get("file"))
+                    _add_ref(clip.get("visemes"))
+        for ov in (data.get("overlays") or []):
+            if isinstance(ov, dict):
+                _add_ref(ov.get("image"))
+        for er in (data.get("erase_regions") or []):
+            if isinstance(er, dict):
+                _add_ref(er.get("mask"))
+                _add_ref(er.get("clean_plate"))
+        anim = data.get("animation")
+        if isinstance(anim, dict):
+            for actor in (anim.get("actors") or []):
+                if not isinstance(actor, dict):
+                    continue
+                rig_val = actor.get("rig")
+                if isinstance(rig_val, str) and rig_val.strip():
+                    cand = Path(rig_val.strip())
+                    full_rig = cand.resolve() if cand.is_absolute() else (base / cand).resolve()
+                    refs.extend(_collect_rig_assets(full_rig, seen))
+                lip = actor.get("lip_sync")
+                if isinstance(lip, dict):
+                    _add_ref(lip.get("visemes"))
+
+    inputs = sorted((p.as_posix(), _file_fingerprint(p)) for p in refs)
+    return compute_hash({
+        "backend": str(backend).strip().lower(),
+        "timeline_sha256": tl_sha,
+        "inputs": inputs,
+    })

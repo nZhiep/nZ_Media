@@ -12,12 +12,12 @@ Kho theo dõi công việc đồng bộ: `kho_nZ_SQL/du-lieu/muc_tieu/chang-5..7
 | Phiên bản | Ưu tiên | Trọng tâm | Mã mốc | Trạng thái | Phụ thuộc | Cổng hoàn thành (Exit Gate) |
 |---|---|---|---|---|---|---|
 | **NZM 0.2** | **P0** | Quản lý tài nguyên, kiểm thử tải dài & đóng gói | `R0–R3` | 🟡 Đang làm (`R0`/`R1` xong, `R2` harness xong) | Nền `6b6fd2c` | Đạt đủ 6 kịch bản `stress_suite.py` + cài sạch trên Windows trắng |
-| **NZM 0.3** | **P1** | `*.nzmproject` dùng chung & Production Queue bền vững | `Q0–Q3` | 🟢 Hoàn tất (`Q0–Q3` xong) | `R1` | Sửa 1 câu chỉ dựng lại phần liên quan; mất điện/tắt ngang khôi phục đúng bước |
+| **NZM 0.3** | **P1** | `*.nzmproject` dùng chung & Production Queue bền vững | `Q0–Q3` | 🟡 Đang nghiệm thu (V4: đã sửa khóa hàng đợi đa phiên P0.2 & skip-if-valid theo nội dung P0.1; còn chờ thao tác thực tế 5 app) | `R1` | Sửa 1 câu chỉ dựng lại phần liên quan; mất điện/tắt ngang khôi phục đúng bước |
 | **NZM 0.4** | **P1** | Nâng cấp AI tiếng Việt (ASR, TTS, VisionAI) | `V0–V3` | 🟡 Đang làm (`V1–V3` xong, `V0` SDK/CLI xong chờ đo 5 clip thật) | `Q0` | Báo cáo WER 5 clip chuẩn, thư viện giọng nhân vật & QA phụ đề tự động |
-| **NZM 0.5** | **P2** | NZM MCP Server (12 tool) & kết nối `nZ SQL 2` | `C0–C3` | 🟢 Hoàn tất (`C0–C3` xong) | `Q2`, `V2` | AI điều phối trọn 1 tập mẫu từ `nZ SQL 2` → MP4 qua MCP |
+| **NZM 0.5** | **P2** | NZM MCP Server (12 tool) & kết nối `nZ SQL 2` | `C0–C3` | 🟡 Đang nghiệm thu (V4: đã sửa P0.1/P0.3/P1; còn chờ kiểm thử qua MCP client ngoài IDE) | `Q2`, `V2` | AI điều phối trọn 1 tập mẫu từ `nZ SQL 2` → MP4 qua MCP |
 | **NZM 0.6** | **P2** | Animation Engine nâng cao (IK, Camera, Continuity) | `E0–E3` | 🟡 Đang làm (`E0–E2` & Incremental Render `E3` xong, chờ người duyệt chấm mù A5) | `Q1`, `A0–A9` | Dùng lại thư viện nhân vật/động tác, 2-bone IK sạch, Incremental Render tự động |
-| **NZM 0.7** | **P3** | Studio dựng phim trực quan | `S0–S2` | ⚪ Chưa bắt đầu | `Q1`, `E3` | Chỉnh phụ đề/giọng/cảnh trên timeline nối thẳng `*.nzmproject` |
-| **NZM 1.0** | **GA** | Dây chuyền sản xuất nội dung tự động hoàn chỉnh | `GA` | ⚪ Chưa bắt đầu | `0.2–0.7` | Chạy hàng loạt qua đêm ổn định từ kịch bản → QA → MP4 |
+| **NZM 0.7** | **P3** | Studio dựng phim trực quan | `S0–S2` | 🟡 Đang nghiệm thu (S0–S2 mã & HTTP/preview test xong; chờ nghiệm thu thao tác UI thực tế) | `Q1`, `E3` | Chỉnh phụ đề/giọng/cảnh trên timeline nối thẳng `*.nzmproject` |
+| **NZM 1.0** | **GA** | Dây chuyền sản xuất nội dung tự động hoàn chỉnh | `GA` | 🟡 Đang làm (CLI dây chuyền + OPERATIONS_GUIDE.md + E2E self-test xong; chờ chạy thực tế qua đêm & máy trắng) | `0.2–0.7` | Chạy hàng loạt qua đêm ổn định từ kịch bản → QA → MP4 |
 
 > [!TIP]
 > **Thứ tự bắt đầu khuyến nghị (theo đề xuất Codex):** làm trọn bộ ba **`R0 → R1 → R2` (0.2)** rồi **`Q0 → Q1 → Q2 → Q3` (0.3)** trước khi mở rộng sang AI (`0.4`), MCP (`0.5`) và Animation (`0.6`).
@@ -163,13 +163,15 @@ Kho theo dõi công việc đồng bộ: `kho_nZ_SQL/du-lieu/muc_tieu/chang-5..7
 ### NZM 0.7 · Studio dựng phim trực quan (P3) & NZM 1.0 (GA)
 
 #### `S0` · Khung Studio timeline trong `manager/`
-- [ ] Giao diện xem trước khung hình, thanh thời gian đa track (hình, giọng, phụ đề, camera) và bảng thuộc tính.
+- [x] Giao diện xem trước khung hình, thanh thời gian đa track (hình, giọng, phụ đề, camera) và bảng thuộc tính (`manager/media_manager/studio.py`, tab `film_studio`, đã có test HTTP/preview PNG qua `nzm.exe preview`).
 #### `S1` · Chỉnh sửa trực quan nối thẳng `*.nzmproject`
-- [ ] Sửa phụ đề/giọng/thời lượng/cảnh trên UI tự cập nhật `dirty graph` và cho xem trước nhanh.
+- [x] Sửa phụ đề/giọng/thời lượng/cảnh trên UI tự cập nhật `dirty graph` và cho xem trước nhanh (đã có test cập nhật `segment`/`scene` & cô lập `dirty graph`).
 #### `S2` · Bảng duyệt QA trước khi xuất MP4
-- [ ] Hiển thị cảnh báo phụ đề, lệch A/V, continuity check và so sánh trước/sau.
+- [x] Hiển thị cảnh báo phụ đề, lệch A/V, continuity check và so sánh trước/sau (nối nút xuất `incremental`/`full` qua `ProductionQueue`).
+- [ ] Nghiệm thu thao tác UI Studio thực tế trên trình duyệt/desktop app với dự án nhiều cảnh.
 #### `GA` · `NZM 1.0` — Dây chuyền sản xuất tự động hoàn chỉnh
-- [ ] Chạy thử nghiệm thực tế một mùa/lô tập phim qua đêm từ kịch bản `nZ SQL 2` → MP4 thành phẩm, đạt tiêu chuẩn ổn định của `0.2`, kèm tài liệu vận hành & khôi phục sự cố.
+- [x] Xây CLI dây chuyền tự động `tools/run_production_pipeline.py`, tài liệu [OPERATIONS_GUIDE.md](OPERATIONS_GUIDE.md) (gắn `/api/docs/ops_guide`) và kiểm thử E2E self-test.
+- [ ] Chạy thử nghiệm thực tế một mùa/lô tập phim qua đêm trên RTX 5060 từ kịch bản `nZ SQL 2` → QA → MP4 thành phẩm, đạt tiêu chuẩn ổn định của `0.2`, và kiểm chứng cài đặt trên máy Windows trắng.
 
 ---
 

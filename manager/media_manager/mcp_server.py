@@ -40,6 +40,7 @@ from nz_media_sdk.project import NzmProject  # noqa: E402
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 _QUEUE_OVERRIDE: ProductionQueue | None = None
+_TRANSLATOR_OVERRIDE: Any = None
 
 mcp = MCPServer(
     "nZ Media",
@@ -73,8 +74,119 @@ def set_queue_override(queue: ProductionQueue | None) -> None:
     _QUEUE_OVERRIDE = queue
 
 
+def set_translator_override(fn: Any) -> None:
+    """Cho phép cấu hình bộ dịch thật tùy chỉnh `(segments, glossary, src_lang, dst_lang) -> {seg_id: dst_text}`."""
+    global _TRANSLATOR_OVERRIDE
+    _TRANSLATOR_OVERRIDE = fn
+
+
+def _vision_ai_translate_segments(
+    segments: list[dict[str, Any]],
+    glossary: dict[str, Any],
+    src_lang: str,
+    dst_lang: str,
+) -> dict[str, str]:
+    vision_root = _SHARED_CODE / "nZ_VisionAI"
+    if str(vision_root) not in sys.path:
+        sys.path.insert(0, str(vision_root))
+    from nzvision import client as vision_client
+
+    items = [{"id": str(s["id"]), "text": str(s.get("src_text") or "")} for s in segments]
+    prompt = (
+        f"Dịch các câu sau từ '{src_lang}' sang '{dst_lang}' (giữ đúng tên riêng theo từ điển).\n"
+        f"Từ điển: {json.dumps(glossary, ensure_ascii=False)}\n"
+        "Trả về JSON object dạng {\"translations\": {\"<id>\": \"<ban_dich>\"}}.\n"
+        f"Câu gốc: {json.dumps(items, ensure_ascii=False)}"
+    )
+    res = vision_client.chat_text(prompt, json_mode=True)
+    if not isinstance(res, dict):
+        raise RuntimeError("Phản hồi dịch từ nZ VisionAI không phải JSON object.")
+    mapping = res.get("translations") if isinstance(res.get("translations"), dict) else res
+    return {str(k): str(v).strip() for k, v in mapping.items()}
+
+
+def _resolve_translator() -> tuple[str, Any]:
+    if _TRANSLATOR_OVERRIDE is not None:
+        return "custom", _TRANSLATOR_OVERRIDE
+    vision_root = _SHARED_CODE / "nZ_VisionAI"
+    if vision_root.is_dir():
+        try:
+            if str(vision_root) not in sys.path:
+                sys.path.insert(0, str(vision_root))
+            from nzvision import server as vision_server
+            st = vision_server.status()
+            if isinstance(st, dict) and st.get("running"):
+                return "vision_ai", _vision_ai_translate_segments
+        except Exception:
+            pass
+    return "unavailable", None
+
+
+def _ensure_mcp_handlers(q: ProductionQueue) -> None:
+    def _translate_project_handler(ctx: Any) -> dict[str, Any]:
+        ctx.check_cancelled()
+        provider, fn = _resolve_translator()
+        if fn is None:
+            raise RuntimeError(
+                "Bộ dịch thật chưa sẵn sàng (nZ VisionAI chưa chạy và chưa cấu hình bộ dịch ngoài)."
+            )
+        pdir = Path(str(ctx.payload["project_dir"]))
+        src_lang = str(ctx.payload.get("src_lang") or "auto")
+        dst_lang = str(ctx.payload.get("dst_lang") or "vi")
+        proj = NzmProject.open(pdir)
+        pending = [
+            s for s in proj.segments
+            if str(s.get("src_text") or "").strip()
+        ]
+        if not pending:
+            raise RuntimeError("Dự án không có câu nguồn nào để dịch.")
+        translated_map = fn(pending, dict(proj.glossary), src_lang, dst_lang)
+        if not isinstance(translated_map, dict):
+            raise RuntimeError("Bộ dịch trả về dữ liệu không hợp lệ (cần dict {id: dst_text}).")
+        out_segments: list[dict[str, Any]] = []
+        missing_ids: list[str] = []
+        with proj.lock():
+            for seg in pending:
+                sid = str(seg["id"])
+                dst = str(translated_map.get(sid) or "").strip()
+                if not dst:
+                    missing_ids.append(sid)
+                    continue
+                proj.update_segment_text(sid, dst_text=dst)
+                out_segments.append({
+                    "id": sid,
+                    "src_text": str(seg.get("src_text") or ""),
+                    "dst_text": dst,
+                })
+            if missing_ids:
+                raise RuntimeError(f"Bản dịch thiếu câu cho ID: {', '.join(missing_ids)}")
+            proj.save(snapshot_history=True)
+        out_p = Path(ctx.output_path) if ctx.output_path else (proj.project_dir / "subtitles" / "translated.json")
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "schema_version": 1,
+            "provider": provider,
+            "src_lang": src_lang,
+            "dst_lang": dst_lang,
+            "segments": out_segments,
+        }
+        tmp = out_p.with_name(out_p.name + ".tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, out_p)
+        # Đọc lại kiểm chứng JSON hợp lệ và đủ mã câu
+        check_data = json.loads(out_p.read_text(encoding="utf-8"))
+        if len(check_data.get("segments") or []) != len(pending):
+            raise RuntimeError("Kiểm chứng translated.json thất bại: số câu không khớp.")
+        ctx.progress(100)
+        return {"ok": True, "provider": provider, "translated_count": len(out_segments), "output_path": str(out_p)}
+
+    q.register_handler("translate_project", _translate_project_handler)
+
+
 def get_queue() -> ProductionQueue:
-    return _QUEUE_OVERRIDE if _QUEUE_OVERRIDE is not None else _DEFAULT_QUEUE
+    q = _QUEUE_OVERRIDE if _QUEUE_OVERRIDE is not None else _DEFAULT_QUEUE
+    _ensure_mcp_handlers(q)
+    return q
 
 
 def _json_ok(payload: dict[str, Any]) -> str:
@@ -494,22 +606,48 @@ def tool_nzm_translate(
         return {"ok": True, "action": act, "pending_count": len(pending), "pending_segments": pending}
 
     if act == "queue":
+        pending = [
+            s for s in proj.segments
+            if str(s.get("src_text") or "").strip() and not str(s.get("dst_text") or "").strip()
+        ]
+        provider, fn = _resolve_translator()
+        if fn is None:
+            return {
+                "ok": False,
+                "status": "unavailable",
+                "code": "translator_unavailable",
+                "action": act,
+                "error": "Bộ dịch thật chưa sẵn sàng (nZ VisionAI chưa bật và chưa cấu hình bộ dịch ngoài). Không tạo bản dịch giả.",
+                "pending_count": len(pending),
+            }
+        effective_src = src_lang.strip() or str(proj.settings.get("language_src") or "auto")
+        effective_dst = dst_lang.strip() or str(proj.settings.get("language_dst") or "vi")
         out_path = proj.project_dir / "subtitles" / "translated.json"
         job = get_queue().submit(
             f"Translate: {proj.name}",
             [{
                 "step_key": "translate",
-                "title": f"Dịch phụ đề ({proj.settings.get('language_src', 'auto')}→{proj.settings.get('language_dst', 'vi')})",
+                "title": f"Dịch phụ đề ({effective_src}→{effective_dst}, {provider})",
                 "resource_class": "cpu_worker",
-                "handler_kind": "noop",
+                "handler_kind": "translate_project",
                 "output_path": str(out_path),
-                "input_hash": project_sdk.compute_hash({"segments": proj.segments, "glossary": proj.glossary}),
-                "payload": {"project_dir": str(proj.project_dir)},
+                "input_hash": project_sdk.compute_hash({
+                    "provider": provider,
+                    "src_lang": effective_src,
+                    "dst_lang": effective_dst,
+                    "segments": [{"id": s["id"], "src_text": s.get("src_text", "")} for s in proj.segments],
+                    "glossary": proj.glossary,
+                }),
+                "payload": {
+                    "project_dir": str(proj.project_dir),
+                    "src_lang": effective_src,
+                    "dst_lang": effective_dst,
+                },
             }],
             project_path=str(proj.project_dir),
             priority=priority,
         )
-        return {"ok": True, "action": act, "job": job}
+        return {"ok": True, "action": act, "provider": provider, "out_json": str(out_path), "job": job}
 
     raise ValueError(f"action không hợp lệ cho nzm_translate: {action!r}")
 
@@ -883,7 +1021,9 @@ def tool_nzm_render(
 
     if act == "submit_part":
         tp = _resolve_timeline_path(proj, timeline_path, scene_id)
-        out_mp4 = proj.project_dir / "renders" / f"part_{scene_id or tp.stem}.mp4"
+        out_mp4, _ = incremental.resolve_timeline_output(tp)
+        out_mp4 = _guard_path(out_mp4)
+        in_hash = incremental.compute_timeline_input_hash(tp, be)
         job = get_queue().submit(
             f"Render part: {scene_id or tp.stem}",
             [{
@@ -892,29 +1032,40 @@ def tool_nzm_render(
                 "resource_class": res_cls,
                 "handler_kind": "nzm_cmd",
                 "output_path": str(out_mp4),
-                "input_hash": project_sdk.compute_hash({"timeline": str(tp), "backend": be}),
-                "payload": {"args": ["run", str(tp), "--backend", be, "--json"]},
+                "input_hash": in_hash,
+                "payload": {
+                    "args": ["run", str(tp), "--backend", be, "--json"],
+                    "cwd": str(tp.parent),
+                    "verify_output": True,
+                },
             }],
             project_path=str(proj.project_dir),
             priority=priority,
         )
-        return {"ok": True, "action": act, "backend": be, "job": job}
+        return {"ok": True, "action": act, "backend": be, "out_mp4": str(out_mp4), "job": job}
 
     if act == "submit_incremental":
         plan = incremental.plan_incremental_rebuild(proj)
         target_ids = list(plan["rebuild_scenes"])
         steps: list[dict[str, Any]] = []
+        outputs: list[str] = []
         for sc_id in target_ids:
             tp = _resolve_timeline_path(proj, "", sc_id)
-            out_mp4 = proj.project_dir / "renders" / f"part_{sc_id}.mp4"
+            out_mp4, _ = incremental.resolve_timeline_output(tp)
+            out_mp4 = _guard_path(out_mp4)
+            outputs.append(str(out_mp4))
             steps.append({
                 "step_key": f"part_{sc_id}",
                 "title": f"Dựng lại cảnh {sc_id} ({be})",
                 "resource_class": res_cls,
                 "handler_kind": "nzm_cmd",
                 "output_path": str(out_mp4),
-                "input_hash": project_sdk.compute_hash({"scene": sc_id, "dirty": proj.dirty_report(), "backend": be}),
-                "payload": {"args": ["run", str(tp), "--backend", be, "--json"]},
+                "input_hash": incremental.compute_timeline_input_hash(tp, be),
+                "payload": {
+                    "args": ["run", str(tp), "--backend", be, "--json"],
+                    "cwd": str(tp.parent),
+                    "verify_output": True,
+                },
             })
         if not steps:
             return {"ok": True, "action": act, "backend": be, "reused_all": True, "plan": plan}
@@ -924,11 +1075,18 @@ def tool_nzm_render(
             project_path=str(proj.project_dir),
             priority=priority,
         )
-        return {"ok": True, "action": act, "backend": be, "plan": plan, "job": job}
+        return {"ok": True, "action": act, "backend": be, "outputs": outputs, "plan": plan, "job": job}
 
     if act == "submit_full":
         tp = _resolve_timeline_path(proj, timeline_path)
-        out_mp4 = proj.project_dir / "renders" / f"{proj.project_dir.stem}.mp4"
+        if tp.name.lower().startswith("part_"):
+            raise ValueError(
+                f"submit_full không chấp nhận timeline từng phần ({tp.name}); "
+                "hãy dùng action='submit_part' hoặc truyền timeline toàn tập."
+            )
+        out_mp4, _ = incremental.resolve_timeline_output(tp)
+        out_mp4 = _guard_path(out_mp4)
+        in_hash = incremental.compute_timeline_input_hash(tp, be)
         job = get_queue().submit(
             f"Render full: {proj.name}",
             [{
@@ -937,8 +1095,12 @@ def tool_nzm_render(
                 "resource_class": res_cls,
                 "handler_kind": "nzm_cmd",
                 "output_path": str(out_mp4),
-                "input_hash": project_sdk.compute_hash({"timeline": str(tp), "backend": be}),
-                "payload": {"args": ["run", str(tp), "--backend", be, "--json"]},
+                "input_hash": in_hash,
+                "payload": {
+                    "args": ["run", str(tp), "--backend", be, "--json"],
+                    "cwd": str(tp.parent),
+                    "verify_output": True,
+                },
             }],
             project_path=str(proj.project_dir),
             priority=priority,

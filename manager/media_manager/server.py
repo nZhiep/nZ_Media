@@ -25,6 +25,7 @@ from . import (
     resources,
     runtime,
     state,
+    studio,
 )
 from .jobs import JOBS
 
@@ -234,6 +235,20 @@ class MediaHandler(BaseHTTPRequestHandler):
                     "summary": prod_queue.QUEUE.summary(),
                 })
                 return
+            if p == "/api/studio/projects":
+                self._send_json({"ok": True, "projects": studio.list_projects()})
+                return
+            if p == "/api/studio/project":
+                raw_path = (qs.get("path") or [""])[0]
+                try:
+                    self._send_json(studio.load_project(raw_path))
+                except PermissionError as exc:
+                    self._send_json({"error": str(exc)}, status=403)
+                except FileNotFoundError as exc:
+                    self._send_json({"error": str(exc)}, status=404)
+                except ValueError as exc:
+                    self._send_json({"error": str(exc)}, status=400)
+                return
             if p.startswith("/api/queue/"):
                 jid = p.split("/api/queue/", 1)[1].strip("/")
                 job = prod_queue.QUEUE.get_job(jid)
@@ -356,6 +371,94 @@ class MediaHandler(BaseHTTPRequestHandler):
                     lambda ctx: ai_hub.job_quick_nzm(op, params, ctx),
                 )
                 self._send_json({"ok": True, "job": job.to_dict()})
+                return
+            if p == "/api/studio/project/create-demo":
+                try:
+                    self._send_json(studio.create_demo_project(
+                        body.get("project_dir"),
+                        name=str(body.get("name") or "Phim Mẫu Studio"),
+                    ))
+                except PermissionError as exc:
+                    self._send_json({"error": str(exc)}, status=403)
+                except ValueError as exc:
+                    self._send_json({"error": str(exc)}, status=400)
+                return
+            if p == "/api/studio/segment/update":
+                try:
+                    self._send_json(studio.edit_segment(
+                        str(body.get("project_dir") or ""),
+                        str(body.get("segment_id") or ""),
+                        src_text=body.get("src_text") if "src_text" in body else None,
+                        dst_text=body.get("dst_text") if "dst_text" in body else None,
+                        speaker=body.get("speaker") if "speaker" in body else None,
+                        start=body.get("start") if "start" in body and body.get("start") is not None else None,
+                        end=body.get("end") if "end" in body and body.get("end") is not None else None,
+                    ))
+                except PermissionError as exc:
+                    self._send_json({"error": str(exc)}, status=403)
+                except KeyError as exc:
+                    self._send_json({"error": str(exc)}, status=404)
+                except ValueError as exc:
+                    self._send_json({"error": str(exc)}, status=400)
+                return
+            if p == "/api/studio/scene/update":
+                try:
+                    self._send_json(studio.edit_scene(
+                        str(body.get("project_dir") or ""),
+                        str(body.get("scene_id") or ""),
+                        duration=body.get("duration") if "duration" in body and body.get("duration") is not None else None,
+                        camera_preset=body.get("camera_preset") if "camera_preset" in body and body.get("camera_preset") is not None else None,
+                        auto_direct_camera=bool(body.get("auto_direct_camera", False)),
+                    ))
+                except PermissionError as exc:
+                    self._send_json({"error": str(exc)}, status=403)
+                except KeyError as exc:
+                    self._send_json({"error": str(exc)}, status=404)
+                except ValueError as exc:
+                    self._send_json({"error": str(exc)}, status=400)
+                return
+            if p == "/api/studio/preview":
+                try:
+                    self._send_json(studio.render_preview(
+                        str(body.get("project_dir") or ""),
+                        scene_id=str(body.get("scene_id") or ""),
+                        at_sec=float(body.get("at_sec") or 0.0),
+                        debug_rig=bool(body.get("debug_rig", False)),
+                    ))
+                except PermissionError as exc:
+                    self._send_json({"error": str(exc)}, status=403)
+                except FileNotFoundError as exc:
+                    self._send_json({"error": str(exc)}, status=404)
+                except ValueError as exc:
+                    self._send_json({"error": str(exc)}, status=400)
+                return
+            if p == "/api/studio/qa":
+                try:
+                    self._send_json(studio.run_qa_diff(
+                        str(body.get("project_dir") or ""),
+                        cover_boxes=body.get("cover_boxes") if isinstance(body.get("cover_boxes"), list) else None,
+                    ))
+                except PermissionError as exc:
+                    self._send_json({"error": str(exc)}, status=403)
+                except FileNotFoundError as exc:
+                    self._send_json({"error": str(exc)}, status=404)
+                except ValueError as exc:
+                    self._send_json({"error": str(exc)}, status=400)
+                return
+            if p == "/api/studio/export":
+                try:
+                    self._send_json(studio.submit_export(
+                        str(body.get("project_dir") or ""),
+                        mode=str(body.get("mode") or "incremental"),
+                        backend=str(body.get("backend") or "auto"),
+                        priority=int(body.get("priority", 3)),
+                    ))
+                except PermissionError as exc:
+                    self._send_json({"error": str(exc)}, status=403)
+                except FileNotFoundError as exc:
+                    self._send_json({"error": str(exc)}, status=404)
+                except ValueError as exc:
+                    self._send_json({"error": str(exc)}, status=400)
                 return
             if p == "/api/runtime/setup":
                 mode = str(body.get("mode") or "nzm").strip().lower()

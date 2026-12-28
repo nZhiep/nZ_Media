@@ -104,6 +104,7 @@ def doc_files() -> dict[str, tuple[str, Path]]:
         "roadmap_ai": ("ROADMAP_AI_ENGINE.md", ROOT_DIR / "ROADMAP_AI_ENGINE.md"),
         "animation_design": ("ANIMATION_DESIGN.md", ROOT_DIR / "ANIMATION_DESIGN.md"),
         "contract": ("CONTRACT.md", ROOT_DIR / "CONTRACT.md"),
+        "ops_guide": ("OPERATIONS_GUIDE.md", ROOT_DIR / "OPERATIONS_GUIDE.md"),
     }
 
 
