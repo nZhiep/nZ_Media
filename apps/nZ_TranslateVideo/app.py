@@ -47,9 +47,23 @@ def main(argv: list[str]) -> int:
     if argv and argv[0] == "--selftest-gui":
         shot = argv[1]
         argv = argv[2:]
+
+    nzm_project = None
+    pos_args: list[str] = []
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--project" and i + 1 < len(argv):
+            nzm_project = argv[i + 1]
+            i += 2
+        else:
+            pos_args.append(argv[i])
+            i += 1
+    if not nzm_project and pos_args and pos_args[0].endswith(".nzmproject"):
+        nzm_project = pos_args.pop(0)
+
     app = QApplication(sys.argv[:1])
     theme.apply(app)
-    win = MainWindow(argv[0] if argv else None)
+    win = MainWindow(pos_args[0] if pos_args else None, nzm_project=nzm_project)
     if shot:
         win.show()
         app.processEvents()

@@ -158,13 +158,19 @@ class PreviewCanvas(QLabel):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, initial_path: Optional[Path] = None, handoff_data: Optional[dict] = None):
+    def __init__(
+        self,
+        initial_path: Optional[Path] = None,
+        handoff_data: Optional[dict] = None,
+        nzm_project: Optional[Path] = None,
+    ):
         super().__init__()
         self.setWindowTitle(f"{APP_NAME} v{APP_VERSION} — Dựng Video Đọc Truyện Tranh Tự Động (nZ System)")
         self.resize(1420, 880)
         self.setAcceptDrops(True)
 
         self.project = ComicProject(output_dir=str(config.output_root_dir()))
+        self.nzm_project_dir: Path | None = None
         self._last_exported_video: str = ""
         self._image_paths: list[Path] = []
         self._frame_cache: dict[tuple[str, int, int, str], Image.Image] = {}
@@ -191,10 +197,18 @@ class MainWindow(QMainWindow):
 
         self._build_ui()
 
-        if handoff_data:
+        h_proj = (handoff_data or {}).get("project_path") if isinstance(handoff_data, dict) else None
+        if nzm_project:
+            self.open_nzm_project(nzm_project)
+        elif h_proj and (str(h_proj).endswith(".nzmproject") or Path(str(h_proj)).is_dir()):
+            self.open_nzm_project(str(h_proj))
+        elif handoff_data:
             self.apply_handoff(handoff_data)
         elif initial_path and initial_path.exists():
-            self._handle_dropped_paths([str(initial_path)])
+            if initial_path.name.endswith(".nzmproject") or (initial_path / "project.json").is_file():
+                self.open_nzm_project(initial_path)
+            else:
+                self._handle_dropped_paths([str(initial_path)])
         elif config.DEFAULT_SAMPLE_DIR.is_dir():
             self._load_sample_nuhoangmeo(silent=True)
 
@@ -219,6 +233,14 @@ class MainWindow(QMainWindow):
         act_save_proj = QAction("💾 Lưu dự án", self)
         act_save_proj.triggered.connect(self._save_project_json)
         tb.addAction(act_save_proj)
+
+        self.act_open_nzm = QAction("📦 Mở .nzmproject", self)
+        self.act_open_nzm.triggered.connect(self._pick_open_nzm_project)
+        tb.addAction(self.act_open_nzm)
+
+        self.act_save_nzm = QAction("💾 Lưu .nzmproject", self)
+        self.act_save_nzm.triggered.connect(lambda: self.save_nzm_project())
+        tb.addAction(self.act_save_nzm)
 
         tb.addSeparator()
         gpu_lbl = "GPU CUDA Sẵn sàng" if config.cuda_ready() else "Chế độ CPU"
@@ -1620,6 +1642,48 @@ class MainWindow(QMainWindow):
         self._set_status("Đã huỷ tác vụ theo yêu cầu.", 0.0)
 
     # ---------------- Lưu / Mở File Dự án ----------------
+    def _pick_open_nzm_project(self) -> None:
+        d = QFileDialog.getExistingDirectory(self, "Mở gói dự án *.nzmproject", str(self.nzm_project_dir or ""))
+        if d:
+            self.open_nzm_project(d)
+
+    def open_nzm_project(self, project_dir: str | Path) -> bool:
+        from .. import nzm_project_bridge as bridge
+        from nz_media_sdk.project import PROJECT_FILENAME
+
+        pdir = Path(project_dir)
+        if pdir.name == PROJECT_FILENAME:
+            pdir = pdir.parent
+        self.nzm_project_dir = pdir
+        cache_json = pdir / "cache" / "comic_bridge.nzcomic.json"
+        cache_json.parent.mkdir(parents=True, exist_ok=True)
+        bridge.export_to_nzcomic(pdir, cache_json)
+        self._load_project_file(cache_json)
+        self.setWindowTitle(f"{APP_NAME} v{APP_VERSION} — {pdir.name}")
+        self._set_status(f"Đã mở .nzmproject: {pdir.name} ({len(self.project.clips)} cảnh).")
+        return True
+
+    def save_nzm_project(self, project_dir: str | Path | None = None) -> Path | None:
+        from .. import nzm_project_bridge as bridge
+
+        target = Path(project_dir) if project_dir is not None else self.nzm_project_dir
+        if target is None:
+            d = QFileDialog.getExistingDirectory(self, "Chọn thư mục gói *.nzmproject để lưu", "")
+            if not d:
+                return None
+            target = Path(d)
+        if target.name == "project.json":
+            target = target.parent
+
+        proj = self._collect_ui_into_project()
+        cache_json = target / "cache" / "comic_bridge.nzcomic.json"
+        cache_json.parent.mkdir(parents=True, exist_ok=True)
+        proj.save_json(cache_json)
+        saved = bridge.sync_from_nzcomic(target, cache_json)
+        self.nzm_project_dir = target
+        self._set_status(f"Đã lưu vào {target.name}")
+        return saved
+
     def _save_project_json(self) -> None:
         proj = self._collect_ui_into_project()
         default_p = str(Path(proj.output_dir) / f"{proj.output_basename}.nzcomic.json")
@@ -1628,6 +1692,10 @@ class MainWindow(QMainWindow):
             if not f.lower().endswith(".nzcomic.json"):
                 f += ".nzcomic.json"
             proj.save_json(f)
+            if self.nzm_project_dir is not None:
+                from .. import nzm_project_bridge as bridge
+
+                bridge.sync_from_nzcomic(self.nzm_project_dir, f)
             self._set_status(f"Đã lưu dự án tại: {f}")
 
     def _open_project_json(self) -> None:

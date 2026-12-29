@@ -249,6 +249,28 @@ def cmd_run(a) -> int:
     return _do_render(a, t, bar)
 
 
+def _resolve_nzm_project_dir(raw: str | None) -> Path | None:
+    """Nhận diện `--project` có phải thư mục dự án thống nhất `*.nzmproject/` hay không."""
+    if not raw:
+        return None
+    p = Path(raw)
+    if p.name == "project.json" and (p.parent.name.endswith(".nzmproject") or p.is_file()):
+        return p.parent
+    if p.name.endswith(".nzmproject") or p.is_dir() or (p / "project.json").is_file():
+        return p
+    return None
+
+
+def _ensure_shared_sdk() -> None:
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        sc = parent / "shared_code"
+        if (sc / "nz_media_sdk").is_dir():
+            if str(sc) not in sys.path:
+                sys.path.insert(0, str(sc))
+            return
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="nzcap", description=f"{APP_NAME} — phụ đề tự động")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -301,17 +323,52 @@ def main(argv=None) -> int:
                              ("render", cmd_render, False, True),
                              ("run", cmd_run, True, True)]:
         sp = sub.add_parser(name)
-        sp.add_argument("video")
-        sp.add_argument("--project", help="file kết quả nhận dạng (.nzcap.json)")
+        sp.add_argument("video", nargs="?", default=None, help="file video đầu vào (bỏ trống nếu --project *.nzmproject đã có source_video)")
+        sp.add_argument("--project", help="file kết quả nhận dạng (.nzcap.json) hoặc thư mục dự án *.nzmproject/")
         if tr: add_tr(sp)
         if rd: add_rd(sp)
         sp.set_defaults(fn=fn)
 
     a = p.parse_args(argv)
-    if getattr(a, "video", None) and not os.path.isfile(a.video):
-        print("Không thấy file:", a.video)
-        return 1
-    return a.fn(a)
+    nzm_dir = _resolve_nzm_project_dir(getattr(a, "project", None))
+    a._nzm_project_dir = nzm_dir
+    if nzm_dir is not None:
+        _ensure_shared_sdk()
+        from nz_media_sdk.project import PROJECT_FILENAME, NzmProject
+        from nzcap import nzm_project_bridge as bridge
+
+        proj = NzmProject.open(nzm_dir) if (nzm_dir / PROJECT_FILENAME).is_file() else None
+        if not getattr(a, "video", None) and proj is not None:
+            raw_sv = str(proj.artifacts.get("source_video") or "").strip()
+            if raw_sv:
+                sv = Path(raw_sv)
+                if not sv.is_absolute():
+                    sv = (nzm_dir / sv).resolve()
+                a.video = str(sv)
+        if not getattr(a, "video", None) or not os.path.isfile(a.video):
+            print("Không tìm thấy source_video hợp lệ trong *.nzmproject/ (hãy truyền đường dẫn video).", file=sys.stderr)
+            return 1
+        cache_nzcap = nzm_dir / "cache" / "nzcap_bridge.nzcap.json"
+        cache_nzcap.parent.mkdir(parents=True, exist_ok=True)
+        if proj is not None and proj.segments and not cache_nzcap.is_file():
+            bridge.export_to_nzcap(nzm_dir, cache_nzcap)
+        a.project = str(cache_nzcap)
+        if proj is not None and proj.glossary and hasattr(a, "hotwords") and not getattr(a, "hotwords", None):
+            a.hotwords = ", ".join(str(k) for k in proj.glossary.keys() if str(k).strip())
+
+    if hasattr(a, "video"):
+        if not getattr(a, "video", None) or not os.path.isfile(a.video):
+            print("Không thấy file:", getattr(a, "video", None))
+            return 1
+
+    rc = int(a.fn(a))
+    if rc == 0 and nzm_dir is not None:
+        from nzcap import nzm_project_bridge as bridge
+
+        if getattr(a, "project", None) and Path(a.project).is_file():
+            bridge.sync_from_nzcap(nzm_dir, a.project)
+            bridge.write_srt(nzm_dir, use_dst=False)
+    return rc
 
 
 if __name__ == "__main__":

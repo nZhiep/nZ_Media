@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from pathlib import Path
 
 from nztv import APP_NAME, APP_VERSION, media, nzm_render, pipeline
 from nztv.project import Project
@@ -124,7 +125,8 @@ def main(argv=None) -> int:
 
     def v(name, help_):
         sp = sub.add_parser(name, help=help_)
-        sp.add_argument("video")
+        sp.add_argument("video", nargs="?", default=None, help="Đường dẫn video (bỏ trống nếu --project *.nzmproject đã có source_video)")
+        sp.add_argument("--project", default=None, help="Thư mục dự án thống nhất *.nzmproject/ (tự nhập/đồng bộ)")
         return sp
 
     sp = v("transcribe", "Nhận dạng lời nói tiếng Trung (CaptionVideo)")
@@ -150,7 +152,8 @@ def main(argv=None) -> int:
 
     sp = sub.add_parser("covers", help="Quản lý vùng che chữ Trung: detect | add | list | clear | track (dò vật chuyển động cho vùng --id tại giây --at)")
     sp.add_argument("action", choices=["detect", "add", "list", "clear", "track", "set", "pad"])
-    sp.add_argument("video")
+    sp.add_argument("video", nargs="?", default=None)
+    sp.add_argument("--project", default=None, help="Thư mục dự án thống nhất *.nzmproject/ (tự nhập/đồng bộ)")
     sp.add_argument("--interval", type=float, default=0.2, help="giây giữa 2 lần quét chữ")
     sp.add_argument("--box", help="x,y,w,h (pixel) cho add"); sp.add_argument("--start", type=float, default=0.0)
     sp.add_argument("--end", type=float, default=1e9); sp.add_argument("--mode", choices=["solid", "blur", "delogo", "logo"], default="solid",
@@ -248,8 +251,50 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     if getattr(a, "ocr_device", None):
         os.environ["NZTV_OCR_DEVICE"] = a.ocr_device
+
+    nzm_dir: Path | None = None
+    raw_proj = getattr(a, "project", None)
+    if raw_proj:
+        p = Path(raw_proj)
+        nzm_dir = p.parent if p.name == "project.json" else p
+        from nztv import nzm_project_bridge as bridge
+        from nz_media_sdk.project import PROJECT_FILENAME, NzmProject
+
+        proj = NzmProject.open(nzm_dir) if (nzm_dir / PROJECT_FILENAME).is_file() else None
+        if not getattr(a, "video", None):
+            if proj is None:
+                print(f"Lỗi: Không tìm thấy {PROJECT_FILENAME} trong {nzm_dir}", file=sys.stderr)
+                return 1
+            raw_sv = str(proj.artifacts.get("source_video") or "").strip()
+            if raw_sv:
+                sv = Path(raw_sv)
+                if not sv.is_absolute():
+                    sv = (nzm_dir / sv).resolve()
+                a.video = str(sv)
+            if not getattr(a, "video", None):
+                print("Lỗi: Dự án *.nzmproject chưa có source_video; hãy truyền thêm đường dẫn video.", file=sys.stderr)
+                return 1
+        if proj is not None:
+            vp = Path(a.video)
+            nztv_dir = vp.with_name(vp.stem + ".nztv")
+            bridge.export_to_nztv(nzm_dir, nztv_dir)
+            gfile = nztv_dir / "glossary.json"
+            if getattr(a, "cmd", "") == "translate" and not getattr(a, "glossary", None) and gfile.is_file():
+                a.glossary = str(gfile)
+    elif hasattr(a, "video") and not getattr(a, "video", None):
+        print("Lỗi: Cần truyền đường dẫn video hoặc --project *.nzmproject.", file=sys.stderr)
+        return 2
+
     try:
-        return int(a.fn(a))
+        rc = int(a.fn(a))
+        if rc == 0 and nzm_dir is not None and getattr(a, "video", None):
+            from nztv import nzm_project_bridge as bridge
+
+            vp = Path(a.video)
+            nztv_dir = vp.with_name(vp.stem + ".nztv")
+            if nztv_dir.is_dir():
+                bridge.sync_from_nztv(nzm_dir, nztv_dir)
+        return rc
     except (RuntimeError, FileNotFoundError, ValueError) as e:
         print(f"Lỗi: {e}", file=sys.stderr)
         return 1

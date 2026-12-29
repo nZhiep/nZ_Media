@@ -164,6 +164,7 @@ Kho theo dõi công việc đồng bộ: `kho_nZ_SQL/du-lieu/muc_tieu/chang-5..7
 
 #### `S0` · Khung Studio timeline trong `manager/`
 - [x] Giao diện xem trước khung hình, thanh thời gian đa track (hình, giọng, phụ đề, camera) và bảng thuộc tính (`manager/media_manager/studio.py`, tab `film_studio`, đã có test HTTP/preview PNG qua `nzm.exe preview`).
+- [x] Nối dây thật cả 5 app (`nZ_VideoDownloader`, `nZ_CaptionVideo`, `nZ_TranslateVideo`, `nZ_vi_tts`, `nZ_ComicVideoEditor`) qua cờ `--project *.nzmproject` trên CLI và nút Mở/Lưu `.nzmproject` trực tiếp trên giao diện PySide6 ([test_five_apps_nzmproject_e2e.py](manager/tests/test_five_apps_nzmproject_e2e.py)).
 #### `S1` · Chỉnh sửa trực quan nối thẳng `*.nzmproject`
 - [x] Sửa phụ đề/giọng/thời lượng/cảnh trên UI tự cập nhật `dirty graph` và cho xem trước nhanh (đã có test cập nhật `segment`/`scene` & cô lập `dirty graph`).
 #### `S2` · Bảng duyệt QA trước khi xuất MP4

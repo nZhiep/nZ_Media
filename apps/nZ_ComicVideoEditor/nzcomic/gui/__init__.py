@@ -14,9 +14,13 @@ from .main_window import MainWindow
 from .theme import apply_theme
 
 
-def launch_gui(initial_path: str | None = None, handoff_data: Optional[dict[str, Any]] = None) -> int:
+def launch_gui(
+    initial_path: str | None = None,
+    handoff_data: Optional[dict[str, Any]] = None,
+    nzm_project: str | Path | None = None,
+) -> int:
     load_cuda_dlls()
-    app = QApplication(sys.argv)
+    app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(APP_VERSION)
     apply_theme(app)
@@ -30,6 +34,7 @@ def launch_gui(initial_path: str | None = None, handoff_data: Optional[dict[str,
     win = MainWindow(
         initial_path=Path(initial_path) if initial_path else None,
         handoff_data=handoff_data,
+        nzm_project=Path(nzm_project) if nzm_project else None,
     )
     win.show()
     return app.exec()

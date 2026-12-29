@@ -43,6 +43,7 @@ class MainWindow(QMainWindow):
         self.info: media.MediaInfo | None = None
         self.vw, self.vh = 1920, 1080
         self.transcript: Transcript | None = None
+        self.nzm_project_dir: Path | None = None
         self.worker = None
         self._stop_at: float | None = None
         self._slider_drag = False
@@ -146,6 +147,16 @@ class MainWindow(QMainWindow):
         for a in (self.a_open, self.a_auto, self.a_export, self.a_subs):
             tb.addAction(a)
         tb.widgetForAction(self.a_auto).setObjectName("primary")
+        tb.addSeparator()
+        self.a_open_nzm = QAction("📦  Mở .nzmproject", self)
+        self.a_save_nzm = QAction("💾  Lưu .nzmproject", self)
+        self.a_open_nzm.triggered.connect(self._open_nzm_dialog)
+        self.a_save_nzm.triggered.connect(self._save_nzm_dialog)
+        tb.addAction(self.a_open_nzm)
+        tb.addAction(self.a_save_nzm)
+        self.lbl_nzm_proj = QLabel("")
+        self.lbl_nzm_proj.setStyleSheet("color:#93c5fd; font-weight:600; padding:0 6px;")
+        tb.addWidget(self.lbl_nzm_proj)
         self.a_gpu = QAction("⚡  Tải gói GPU", self)
         self.a_gpu.setToolTip("Tải thư viện CUDA (~1,2GB, một lần) để nhận dạng bằng card NVIDIA — nhanh hơn nhiều")
         self.a_gpu.triggered.connect(self.install_gpu_pack)
@@ -247,6 +258,8 @@ class MainWindow(QMainWindow):
         has_video = self.video is not None
         has_caps = len(self.captions.doc) > 0
         self.a_open.setEnabled(not busy)
+        self.a_open_nzm.setEnabled(not busy)
+        self.a_save_nzm.setEnabled((self.transcript is not None or has_caps or has_video) and not busy)
         self.a_auto.setEnabled(has_video and not busy)
         self.a_export.setEnabled(has_caps and not busy)
         self.a_subs.setEnabled(has_caps)
@@ -490,14 +503,126 @@ class MainWindow(QMainWindow):
         self._schedule_ass()
 
     # ================================================================ dự án
+    def _open_nzm_dialog(self) -> None:
+        start = str(self.nzm_project_dir or self.settings.value("last_dir", ""))
+        d = QFileDialog.getExistingDirectory(self, "Mở gói dự án *.nzmproject", start)
+        if d:
+            self.open_nzm_project(d)
+
+    def _save_nzm_dialog(self) -> None:
+        if self.nzm_project_dir is not None:
+            self.save_nzm_project(self.nzm_project_dir)
+            return
+        start = str(self.settings.value("last_dir", ""))
+        d = QFileDialog.getExistingDirectory(self, "Chọn thư mục gói *.nzmproject để lưu", start)
+        if d:
+            self.save_nzm_project(d)
+
+    def open_nzm_project(self, project_dir: str | Path) -> bool:
+        from .. import nzm_project_bridge as bridge
+        from nz_media_sdk.project import PROJECT_FILENAME, NzmProject
+
+        pdir = Path(project_dir)
+        if pdir.name == PROJECT_FILENAME:
+            pdir = pdir.parent
+        proj = NzmProject.open(pdir)
+
+        cache_json = pdir / "cache" / "nzcap_bridge.nzcap.json"
+        if proj.segments:
+            cache_json.parent.mkdir(parents=True, exist_ok=True)
+            bridge.export_to_nzcap(pdir, cache_json)
+
+        raw_sv = str(proj.artifacts.get("source_video") or "").strip()
+        if raw_sv:
+            sv = Path(raw_sv)
+            if not sv.is_absolute():
+                sv = (pdir / sv).resolve()
+            if sv.is_file():
+                self.open_video(str(sv))
+
+        self.nzm_project_dir = pdir
+        self.lbl_nzm_proj.setText(f"[{pdir.name}]")
+
+        if cache_json.is_file():
+            try:
+                t = Transcript.load(cache_json)
+                self.transcript = t
+                doc = (
+                    CaptionDoc.from_saved(t.captions)
+                    if t.captions
+                    else CaptionDoc.from_transcript(t, self._seg(), *self._policy())
+                )
+                self.captions.set_doc(doc)
+                self._show_stats()
+                self._rebuild_ass()
+            except Exception as exc:
+                self._status(f"Không nạp được phụ đề từ .nzmproject: {exc}")
+
+        self.setWindowTitle(f"{APP_NAME} {APP_VERSION} — {pdir.name}")
+        self._update_actions()
+        self._status(f"Đã mở dự án {pdir.name} ({len(self.captions.doc)} câu).")
+        return True
+
+    def save_nzm_project(self, project_dir: str | Path | None = None) -> Path | None:
+        from .. import nzm_project_bridge as bridge
+        from ..project import Segment
+
+        target = Path(project_dir) if project_dir is not None else self.nzm_project_dir
+        if target is None:
+            return None
+        if target.name == "project.json":
+            target = target.parent
+
+        t = self.transcript
+        if t is None:
+            segs = [
+                Segment(start=float(c.start), end=float(c.end), text=str(c.text))
+                for c in self.captions.doc.captions
+                if str(c.text).strip()
+            ]
+            t = Transcript(
+                video=str(self.video or ""),
+                video_size=os.path.getsize(self.video) if (self.video and os.path.isfile(self.video)) else 0,
+                video_mtime=os.path.getmtime(self.video) if (self.video and os.path.isfile(self.video)) else 0.0,
+                duration=float(self.info.duration) if self.info else 0.0,
+                language=str(self.rec_panel.language.currentData() or "vi"),
+                model=str(self.rec_panel.model.currentData() or "small"),
+                device="cpu",
+                segments=segs,
+            )
+            self.transcript = t
+        elif not t.segments and self.captions.doc.captions:
+            t.segments = [
+                Segment(start=float(c.start), end=float(c.end), text=str(c.text))
+                for c in self.captions.doc.captions
+                if str(c.text).strip()
+            ]
+        t.captions = self.captions.doc.to_saved() if self.captions.doc.edited else None
+        t.ui = self._ui_state()
+
+        cache_json = target / "cache" / "nzcap_bridge.nzcap.json"
+        cache_json.parent.mkdir(parents=True, exist_ok=True)
+        t.save(cache_json)
+        saved = bridge.sync_from_nzcap(target, cache_json)
+        bridge.write_srt(target, use_dst=False)
+        self.nzm_project_dir = target
+        self.lbl_nzm_proj.setText(f"[{target.name}]")
+        self._update_actions()
+        self._status(f"Đã lưu vào {target.name}")
+        return saved
+
     def save_project(self) -> None:
         t = self.transcript
         if not t or not self.video:
+            if self.nzm_project_dir is not None:
+                self.save_nzm_project(self.nzm_project_dir)
             return
         t.captions = self.captions.doc.to_saved() if self.captions.doc.edited else None
         t.ui = self._ui_state()
         try:
             t.save(default_project_path(self.video))
+            if self.nzm_project_dir is not None:
+                self.save_nzm_project(self.nzm_project_dir)
         except OSError as e:
             self._status(f"Không lưu được dự án: {e}")
 

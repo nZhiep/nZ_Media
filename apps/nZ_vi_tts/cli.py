@@ -36,7 +36,11 @@ def synth_text(text, voice, speed, tone="goc"):
     return b"".join(parts)
 
 
-def main():
+def main(argv=None) -> int:
+    import json
+    import shutil
+    import subprocess
+
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("read", "say"):
@@ -54,19 +58,79 @@ def main():
         p.add_argument("--play", action="store_true", help="mo file mp3 bang trinh phat mac dinh")
         p.add_argument("--sql-vault", default=None, help="kho Media nZ SQL 2 (tra giong nhan vat & luu nguoc trang thai da_doc)")
         p.add_argument("--character", default=None, help="ten nhan vat de tu dong chon giong TTS tu bang thuat_ngu trong kho nZ SQL 2")
-    sub.add_parser("app")
+        p.add_argument("--project", default=None, help="thu muc du an *.nzmproject/ (dang ky giong doc)")
+        p.add_argument("--segment-id", default=None, help="ID segment trong *.nzmproject/ khi dung read/say --project")
+
+    p_proj = sub.add_parser("project", help="Tong hop giong doc cho cac segment ban trong *.nzmproject/")
+    p_proj.add_argument("--project", required=True, help="thu muc du an *.nzmproject/")
+    p_proj.add_argument("--voice", default="mai_anh", help="giong mac dinh neu nhan vat chua co voice_id")
+    p_proj.add_argument("--tone", default="goc", help="sac thai: " + ", ".join(TONES))
+    p_proj.add_argument("--speed", type=float, default=1.0, help="0.5-2.0")
+    p_proj.add_argument("--force-all", action="store_true", help="tong hop lai tat ca segment thay vi chi segment ban")
+
+    p_app = sub.add_parser("app")
+    p_app.add_argument("--project", default=None, help="mo san goi du an *.nzmproject/")
     sub.add_parser("voices")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
 
     voices = get_voices()
     if a.cmd == "voices":
         for k, v in voices.items():
             print(f"{k:20s} - {v}")
-        return
+        return 0
 
     if a.cmd == "app":
         import gui_qt
-        sys.exit(gui_qt.run_app())
+        hdata = {"project_path": a.project} if getattr(a, "project", None) else None
+        return int(gui_qt.run_app(handoff_data=hdata))
+
+    if a.cmd == "project":
+        import nzm_project_bridge
+        from nz_media_sdk.project import PROJECT_FILENAME, NzmProject
+
+        pdir = Path(a.project)
+        if pdir.name == PROJECT_FILENAME:
+            pdir = pdir.parent
+        proj = NzmProject.open(pdir)
+        if a.force_all:
+            with proj.lock():
+                for seg in proj.segments:
+                    seg.setdefault("hashes", {})["voice"] = ""
+                proj.save()
+
+        def _cli_synth(seg: dict, out_wav: Path) -> None:
+            txt = str(seg.get("dst_text") or seg.get("src_text") or "").strip()
+            spk = str(seg.get("speaker") or "").strip()
+            ch = proj.characters.get(spk) if isinstance(proj.characters, dict) else None
+            req_voice = str((ch or {}).get("voice_id") or a.voice or "mai_anh").strip()
+            v_id = resolve_voice(req_voice) or resolve_voice("mai_anh") or "mai_anh"
+            raw_bytes = synth_text(txt, v_id, float(a.speed), str(a.tone or "goc"))
+            if raw_bytes[:4] == b"RIFF":
+                out_wav.parent.mkdir(parents=True, exist_ok=True)
+                out_wav.write_bytes(raw_bytes)
+                return
+            ffmpeg = shutil.which("ffmpeg")
+            if ffmpeg:
+                out_wav.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.TemporaryDirectory(prefix="nzm_cli_tts_") as td:
+                    tmp_mp3 = Path(td) / "in.mp3"
+                    tmp_wav = out_wav.with_name(out_wav.name + ".tmp.wav")
+                    tmp_mp3.write_bytes(raw_bytes)
+                    proc = subprocess.run(
+                        [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(tmp_mp3), str(tmp_wav)],
+                        capture_output=True,
+                        text=True,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    )
+                    if proc.returncode == 0 and tmp_wav.is_file():
+                        os.replace(tmp_wav, out_wav)
+                        return
+            out_wav.parent.mkdir(parents=True, exist_ok=True)
+            out_wav.write_bytes(raw_bytes)
+
+        res = nzm_project_bridge.synthesize_dirty_segments(pdir, synth_fn=_cli_synth)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
 
     if a.mode:
         tts_engine.set_mode(a.mode, warmup=False)
@@ -120,6 +184,27 @@ def main():
     data = synth_text(text, voice, a.speed, a.tone)
     out = Path(a.out) if a.out else Path(tempfile.gettempdir()) / f"docviet_{int(time.time())}.mp3"
     out.write_bytes(data)
+    if getattr(a, "project", None):
+        import nzm_project_bridge  # noqa: F401
+        from nz_media_sdk.project import PROJECT_FILENAME, NzmProject
+
+        pdir = Path(a.project)
+        if pdir.name == PROJECT_FILENAME:
+            pdir = pdir.parent
+        proj = NzmProject.open(pdir) if (pdir / PROJECT_FILENAME).is_file() else NzmProject.create(pdir)
+        with proj.lock():
+            proj.ensure_layout()
+            dst_voice = proj.project_dir / "voices" / out.name
+            shutil.copy2(out, dst_voice)
+            rel_voice = f"voices/{out.name}"
+            if getattr(a, "segment_id", None):
+                seg = proj._find_segment(a.segment_id)
+                seg["voice_file"] = rel_voice
+                proj.mark_step_clean("voice", segment_id=a.segment_id)
+            else:
+                proj.artifacts["vocals_wav"] = rel_voice
+                proj.mark_step_clean("audio_mix")
+            proj.save()
     if eco and vault:
         try:
             ep_title = out.stem if a.cmd == "say" and a.out else (Path(a.src).stem if a.cmd == "read" and a.src != "-" else (a.character or out.stem))
@@ -136,7 +221,8 @@ def main():
     print(out.resolve())
     if a.play:
         os.startfile(out)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

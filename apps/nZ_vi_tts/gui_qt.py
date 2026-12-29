@@ -741,6 +741,18 @@ class MainWindow(QMainWindow):
         btn_open.clicked.connect(self._open_text_file)
         ml.addWidget(btn_open)
 
+        self.nzm_project_dir: Path | None = None
+        self._nzm_segment_ids: list[str] = []
+        self.btn_open_nzm = QPushButton("📦 Mở .nzmproject")
+        self.btn_open_nzm.setObjectName("ToolBtn")
+        self.btn_open_nzm.clicked.connect(self._pick_open_nzm_project)
+        ml.addWidget(self.btn_open_nzm)
+
+        self.btn_save_nzm = QPushButton("💾 Lưu .nzmproject")
+        self.btn_save_nzm.setObjectName("ToolBtn")
+        self.btn_save_nzm.clicked.connect(self._pick_save_nzm_project)
+        ml.addWidget(self.btn_save_nzm)
+
         self.btn_history = QPushButton("🕘 Lịch sử")
         self.btn_history.setObjectName("ToolBtn")
         self.btn_history.setToolTip("Xem & mở lại các file/văn bản đã đọc gần đây (Ctrl+H)")
@@ -2751,9 +2763,119 @@ class MainWindow(QMainWindow):
                 self.export_dlg.close()
             QTimer.singleShot(250, self.close)
 
+    def _pick_open_nzm_project(self):
+        d = QFileDialog.getExistingDirectory(self, "Mở gói dự án *.nzmproject", str(self.nzm_project_dir or ""))
+        if d:
+            self.open_nzm_project(d)
+
+    def _pick_save_nzm_project(self):
+        if self.nzm_project_dir is not None:
+            self.save_nzm_project(self.nzm_project_dir)
+            return
+        d = QFileDialog.getExistingDirectory(self, "Chọn thư mục gói *.nzmproject để lưu", "")
+        if d:
+            self.save_nzm_project(d)
+
+    def open_nzm_project(self, project_dir: str | Path) -> bool:
+        import nzm_project_bridge
+        from nz_media_sdk.project import PROJECT_FILENAME, NzmProject
+
+        pdir = Path(project_dir)
+        if pdir.name == PROJECT_FILENAME:
+            pdir = pdir.parent
+        proj = NzmProject.open(pdir)
+        self.nzm_project_dir = pdir
+        self._nzm_segment_ids = [str(s["id"]) for s in proj.segments]
+
+        lines: list[str] = []
+        for seg in proj.segments:
+            txt = str(seg.get("dst_text") or seg.get("src_text") or "").strip()
+            if not txt:
+                continue
+            spk = str(seg.get("speaker") or "").strip()
+            lines.append(f"({spk}) {txt}" if spk else txt)
+        if lines:
+            self.ed_src.setPlainText("\n".join(lines))
+
+        for cid, ch in (proj.characters or {}).items():
+            if not isinstance(ch, dict):
+                continue
+            nm = str(ch.get("name") or cid).strip()
+            vid = tts_engine.resolve_voice_id(str(ch.get("voice_id") or "")) or "mai_anh"
+            tone = str(ch.get("tone") or "goc").lower()
+            if tone not in tts_engine.TONES:
+                tone = "goc"
+            if nm and not any(text_tools.norm_speaker_key(x["name"]) == text_tools.norm_speaker_key(nm) for x in self.speakers):
+                self.speakers.append({"name": nm, "voice": vid, "tone": tone})
+
+        pending = nzm_project_bridge.pending_tts_segments(pdir)
+        self.setWindowTitle(f"{APP_NAME} — {proj.name} ({pdir.name})")
+        self.lbl_status.setText(f"Đã mở {pdir.name}: {len(proj.segments)} câu ({len(pending)} câu cần tạo giọng).")
+        return True
+
+    def save_nzm_project(self, project_dir: str | Path | None = None, *, synth_fn=None) -> Path | None:
+        import re
+        import nzm_project_bridge
+        from nz_media_sdk.project import PROJECT_FILENAME, NzmProject
+
+        target = Path(project_dir) if project_dir is not None else self.nzm_project_dir
+        if target is None:
+            return None
+        if target.name == PROJECT_FILENAME:
+            target = target.parent
+
+        proj = NzmProject.open(target) if (target / PROJECT_FILENAME).is_file() else NzmProject.create(target)
+        raw_lines = [ln.strip() for ln in self.ed_src.toPlainText().splitlines() if ln.strip()]
+        spk_re = re.compile(r"^\(([^)]+)\)\s*(.+)$")
+
+        with proj.lock():
+            for idx, raw_ln in enumerate(raw_lines):
+                m = spk_re.match(raw_ln)
+                spk = m.group(1).strip() if m else ""
+                txt = m.group(2).strip() if m else raw_ln
+                if idx < len(self._nzm_segment_ids):
+                    sid = self._nzm_segment_ids[idx]
+                    seg = proj._find_segment(sid)
+                    if spk and spk != seg.get("speaker", ""):
+                        seg["speaker"] = spk
+                        seg.setdefault("hashes", {})["voice"] = ""
+                    proj.update_segment_text(sid, dst_text=txt)
+                elif idx < len(proj.segments):
+                    sid = str(proj.segments[idx]["id"])
+                    if spk:
+                        proj.segments[idx]["speaker"] = spk
+                    proj.update_segment_text(sid, dst_text=txt)
+                else:
+                    new_id = f"seg_{len(proj.segments)}"
+                    start_t = float(proj.segments[-1]["end"]) + 0.1 if proj.segments else 0.0
+                    proj.segments.append({
+                        "id": new_id,
+                        "start": round(start_t, 2),
+                        "end": round(start_t + 2.5, 2),
+                        "speaker": spk,
+                        "src_text": txt,
+                        "dst_text": txt,
+                        "voice_file": "",
+                        "viseme_file": "",
+                        "scene_id": proj.scenes[0]["id"] if proj.scenes else "",
+                        "hashes": {},
+                    })
+                    self._nzm_segment_ids.append(new_id)
+            saved = proj.save()
+
+        if synth_fn is not None:
+            nzm_project_bridge.synthesize_dirty_segments(target, synth_fn=synth_fn)
+        self.nzm_project_dir = target
+        self.lbl_status.setText(f"Đã lưu thay đổi vào {target.name}")
+        return saved
+
     def apply_handoff(self, data: dict):
-        """Tự động nạp văn bản được bàn giao từ nZ SQL 2 hoặc ứng dụng khác."""
+        """Tự động nạp văn bản hoặc gói `*.nzmproject/` được bàn giao từ nZ SQL 2 hoặc ứng dụng khác."""
         if not data:
+            return
+        p_raw = str(data.get("project_path") or "").strip()
+        if p_raw and (p_raw.endswith(".nzmproject") or Path(p_raw).is_dir() or Path(p_raw).name == "project.json"):
+            self.open_nzm_project(p_raw)
             return
         txt = str(data.get("text") or "").strip()
         tfile = str(data.get("text_file") or "").strip()

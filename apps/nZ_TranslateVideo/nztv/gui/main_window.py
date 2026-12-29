@@ -223,11 +223,12 @@ class RunAllDialog(QDialog):
 class MainWindow(QMainWindow):
     DEFAULT_COVER_LEN = 1.0
 
-    def __init__(self, video: str | None = None):
+    def __init__(self, video: str | None = None, nzm_project: str | Path | None = None):
         super().__init__()
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
         self.resize(1420, 880)
         self.proj: Project | None = None
+        self.nzm_project_dir: Path | None = None
         self.task: Task | None = None
         self._silent_task: Task | None = None
         self._loading = False
@@ -284,7 +285,9 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence(","), self, activated=lambda: self._step_frame(-1))
         QShortcut(QKeySequence("."), self, activated=lambda: self._step_frame(1))
         self._set_enabled(False)
-        if video:
+        if nzm_project:
+            self.open_nzm_project(nzm_project)
+        elif video:
             self.open_video(video)
         else:
             self._refresh_frame()
@@ -296,6 +299,8 @@ class MainWindow(QMainWindow):
         self.addToolBar(tb)
         self.act_open = QAction("📂 Mở video", self, triggered=self.choose_video)
         self.act_save = QAction("💾 Lưu", self, triggered=self.save_project)
+        self.act_open_nzm = QAction("📦 Mở .nzmproject", self, triggered=self.choose_nzm_project)
+        self.act_save_nzm = QAction("💾 Lưu .nzmproject", self, triggered=lambda: self.save_nzm_project())
         self.act_all = QAction("▶ Chạy trọn gói", self, triggered=self.run_all)
         self.act_open_out = QAction("🎬 Mở video kết quả", self, triggered=self.open_output)
         self.act_batch = QAction("📚 Hàng đợi…", self, triggered=self.run_batch)
@@ -312,7 +317,7 @@ class MainWindow(QMainWindow):
         self.act_undo.setShortcut(QKeySequence.StandardKey.Undo)
         self.act_redo.setShortcut(QKeySequence.StandardKey.Redo)
         self.act_stop.setEnabled(False)
-        for a in (self.act_open, self.act_save, self.act_all, self.act_batch, self.act_stop):
+        for a in (self.act_open, self.act_save, self.act_open_nzm, self.act_save_nzm, self.act_all, self.act_batch, self.act_stop):
             tb.addAction(a)
         tb.addSeparator()
         for a in (self.act_undo, self.act_redo, self.act_open_out):
@@ -1137,10 +1142,77 @@ class MainWindow(QMainWindow):
             scan_always=self.focus_always.isChecked(), ocr_engine=self.ocr_engine.currentData() or "auto",
             ocr_cpu=self.ocr_cpu.isChecked())
 
+    def choose_nzm_project(self) -> None:
+        d = QFileDialog.getExistingDirectory(self, "Mở gói dự án *.nzmproject", str(self.nzm_project_dir or ""))
+        if d:
+            self.open_nzm_project(d)
+
+    def open_nzm_project(self, project_dir: str | Path) -> bool:
+        from .. import nzm_project_bridge as bridge
+        from nz_media_sdk.project import PROJECT_FILENAME, NzmProject
+
+        pdir = Path(project_dir)
+        if pdir.name == PROJECT_FILENAME:
+            pdir = pdir.parent
+        nzm_proj = NzmProject.open(pdir)
+        self.nzm_project_dir = pdir
+
+        raw_sv = str(nzm_proj.artifacts.get("source_video") or "").strip()
+        sv: Path | None = None
+        if raw_sv:
+            cand = Path(raw_sv)
+            sv = cand if cand.is_absolute() else (pdir / cand).resolve()
+
+        if sv is not None and sv.is_file():
+            bridge.export_to_nztv(pdir, sv.with_name(sv.stem + ".nztv"))
+            self.open_video(str(sv))
+        else:
+            nztv_dir = pdir / "cache" / "nztv_bridge.nztv"
+            bridge.export_to_nztv(pdir, nztv_dir)
+            self.proj = Project.load_dir(nztv_dir) if hasattr(Project, "load_dir") else Project(video=str(sv or nztv_dir / "video.mp4"), dir=nztv_dir)
+            if not hasattr(Project, "load_dir"):
+                raw_json = json.loads((nztv_dir / "project.json").read_text(encoding="utf-8-sig"))
+                self.proj = Project.from_dict(raw_json, nztv_dir) if hasattr(Project, "from_dict") else self.proj
+            self._load_settings()
+            self._fill_segments()
+            self._fill_covers()
+            self._fill_zones()
+            self._set_enabled(True)
+            self._refresh_timeline()
+            self._refresh_frame()
+
+        self.setWindowTitle(f"{APP_NAME} — {pdir.name}")
+        self.statusBar().showMessage(f"Đã mở .nzmproject: {pdir.name}", 4000)
+        return True
+
+    def save_nzm_project(self, project_dir: str | Path | None = None) -> Path | None:
+        from .. import nzm_project_bridge as bridge
+
+        target = Path(project_dir) if project_dir is not None else self.nzm_project_dir
+        if target is None:
+            d = QFileDialog.getExistingDirectory(self, "Chọn thư mục gói *.nzmproject để lưu", "")
+            if not d:
+                return None
+            target = Path(d)
+        if target.name == "project.json":
+            target = target.parent
+        if self.proj is None:
+            return None
+        self._collect_settings()
+        self.proj.save()
+        saved = bridge.sync_from_nztv(target, self.proj.dir)
+        self.nzm_project_dir = target
+        self.statusBar().showMessage(f"Đã lưu vào {target.name}", 3000)
+        return saved
+
     def save_project(self) -> None:
         if self.proj:
             self._collect_settings()
             self.proj.save()
+            if self.nzm_project_dir is not None:
+                from .. import nzm_project_bridge as bridge
+
+                bridge.sync_from_nztv(self.nzm_project_dir, self.proj.dir)
             self.statusBar().showMessage("Đã lưu dự án", 3000)
 
     def _reload_from_disk(self) -> None:

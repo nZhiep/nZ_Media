@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -69,6 +70,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--info", action="store_true", help="Chỉ phân tích thông tin video, không tải")
     p.add_argument("--sql-vault", default=None, help="Kho Media nZ SQL 2 (tự ghi nhận tap_video với trạng thái tai_xong)")
+    p.add_argument("--project", default=None, help="Thư mục dự án thống nhất *.nzmproject/ (tự đăng ký source_video)")
+    p.add_argument("--copy-to-project", action="store_true", help="Sao chép video tải về vào assets/videos/ trong *.nzmproject/")
+    p.add_argument("--register-file", default=None, help="Đăng ký trực tiếp một file video cục bộ vào --project mà không cần tải")
     p.add_argument("-V", "--version", action="version", version=f"nZ VideoDownloader {__version__}")
     return p
 
@@ -93,6 +97,25 @@ def main(argv: list[str] | None = None) -> int:
             st = cm.extract_from_browser(args.sync_cookie)
         print(f"[Cookie] {'OK' if st.valid else 'THẤT BẠI'} — {st.message}")
         return 0 if st.valid else 1
+
+    if args.register_file:
+        if not args.project:
+            print("Lỗi: --register-file yêu cầu truyền thêm --project <*.nzmproject>.", file=sys.stderr)
+            return 2
+        src_file = Path(args.register_file)
+        if not src_file.is_file():
+            print(f"Lỗi: Không tìm thấy file {src_file}", file=sys.stderr)
+            return 1
+        from nzdl import nzm_project_bridge as bridge
+
+        saved = bridge.register_download(
+            args.project,
+            src_file,
+            title=(args.name or src_file.stem),
+            copy_into_assets=bool(args.copy_to_project),
+        )
+        print(f"[OK] Đã đăng ký vào {saved}")
+        return 0
 
     joined = " ".join(args.inputs).strip()
     links = extract_links_from_text(joined)
@@ -174,6 +197,15 @@ def main(argv: list[str] | None = None) -> int:
             for p in task.output_paths:
                 print(f"  [OK] {p}")
             _sync_sql2_dl(task)
+            if args.project and task.output_paths:
+                from nzdl import nzm_project_bridge as bridge
+
+                bridge.register_download(
+                    args.project,
+                    task.output_paths[0],
+                    title=task.title,
+                    copy_into_assets=bool(args.copy_to_project),
+                )
         else:
             failed += 1
             print(f"  [LỖI] {task.error_message or task.status_text}")

@@ -179,7 +179,7 @@ class TaskCard(QFrame):
 class MainWindow(QMainWindow):
     task_updated = Signal(object)
 
-    def __init__(self, initial_url: str | None = None):
+    def __init__(self, initial_url: str | None = None, nzm_project: str | Path | None = None):
         super().__init__()
         self.config = load_config()
         self.cookie_manager = CookieManager(self.config)
@@ -189,6 +189,8 @@ class MainWindow(QMainWindow):
             on_update=lambda t: self.task_updated.emit(t),
         )
         self._cards: dict[str, TaskCard] = {}
+        self.nzm_project_dir: Path | None = None
+        self._registered_nzm_tasks: set[str] = set()
 
         self.setWindowTitle(f"{__app_name__} v{__version__}")
         self.resize(860, 660)
@@ -202,6 +204,8 @@ class MainWindow(QMainWindow):
         self._build_ui(logo_path)
         self._refresh_cookie_pill()
 
+        if nzm_project:
+            self.open_nzm_project(nzm_project)
         if initial_url:
             self.txt_urls.setPlainText(initial_url)
 
@@ -245,6 +249,14 @@ class MainWindow(QMainWindow):
         btn_settings = QPushButton("Cài đặt")
         btn_settings.clicked.connect(self._open_settings_dialog)
         header.addWidget(btn_settings)
+
+        self.btn_open_nzm = QPushButton("📦 Chọn .nzmproject")
+        self.btn_open_nzm.clicked.connect(self._pick_nzm_project)
+        header.addWidget(self.btn_open_nzm)
+
+        self.btn_save_nzm = QPushButton("💾 Lưu .nzmproject")
+        self.btn_save_nzm.clicked.connect(self._save_latest_to_nzm)
+        header.addWidget(self.btn_save_nzm)
 
         root.addLayout(header)
 
@@ -449,10 +461,79 @@ class MainWindow(QMainWindow):
             self.lbl_empty.hide()
         return card
 
+    def _pick_nzm_project(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+
+        d = QFileDialog.getExistingDirectory(self, "Chọn gói dự án *.nzmproject", str(self.nzm_project_dir or ""))
+        if d:
+            self.open_nzm_project(d)
+
+    def _save_latest_to_nzm(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+
+        if self.nzm_project_dir is None:
+            d = QFileDialog.getExistingDirectory(self, "Chọn thư mục *.nzmproject để lưu", "")
+            if not d:
+                return
+            self.open_nzm_project(d)
+        self.save_nzm_project()
+
+    def open_nzm_project(self, project_dir: str | Path) -> bool:
+        pdir = Path(project_dir)
+        if pdir.name == "project.json":
+            pdir = pdir.parent
+        self.nzm_project_dir = pdir
+        self.btn_open_nzm.setText(f"📦 {pdir.name}")
+        self.setWindowTitle(f"{__app_name__} v{__version__} — {pdir.name}")
+        return True
+
+    def save_nzm_project(
+        self,
+        video_path: str | Path | None = None,
+        *,
+        project_dir: str | Path | None = None,
+        title: str = "",
+        copy_into_assets: bool = False,
+    ) -> Path | None:
+        from .. import nzm_project_bridge as bridge
+
+        target = Path(project_dir) if project_dir is not None else self.nzm_project_dir
+        if target is None:
+            return None
+        if target.name == "project.json":
+            target = target.parent
+
+        chosen = Path(video_path) if video_path is not None else None
+        chosen_title = title
+        if chosen is None:
+            for card in self._cards.values():
+                t = card._task
+                if t.status == TaskStatus.DONE and t.output_paths:
+                    chosen = Path(t.output_paths[0])
+                    chosen_title = chosen_title or t.title
+                    break
+        if chosen is None:
+            return None
+        self.nzm_project_dir = target
+        return bridge.register_download(
+            target,
+            chosen,
+            title=chosen_title,
+            copy_into_assets=copy_into_assets,
+        )
+
     def _handle_task_update(self, task: DownloadTask) -> None:
         card = self._ensure_card(task)
         card.update_task(task)
         self._refresh_cookie_pill()
+        if (
+            task.status == TaskStatus.DONE
+            and self.nzm_project_dir is not None
+            and task.output_paths
+            and task.task_id not in self._registered_nzm_tasks
+        ):
+            self._registered_nzm_tasks.add(task.task_id)
+            self.save_nzm_project(task.output_paths[0], title=task.title)
 
     def _clear_finished_cards(self) -> None:
         to_remove = [

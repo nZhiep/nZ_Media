@@ -102,10 +102,18 @@ def main() -> int:
             print("SELFTEST-GUI ok", shot)
             app.quit()
         QTimer.singleShot(4000, done)
+    elif hdata.get("project_path"):
+        pp = hdata["project_path"]
+        if pp.endswith(".nzmproject") or os.path.isdir(pp) or os.path.basename(pp) == "project.json":
+            QTimer.singleShot(150, lambda p=pp: w.open_nzm_project(p))
+        elif hdata.get("video_path") and os.path.isfile(hdata["video_path"]):
+            QTimer.singleShot(150, lambda vp=hdata["video_path"]: w.open_video(vp))
     elif hdata.get("video_path") and os.path.isfile(hdata["video_path"]):
         src_app = hdata.get("source_app") or "nZ System"
         w.setWindowTitle(f"{APP_NAME} — Nhận video từ {src_app}")
         QTimer.singleShot(150, lambda vp=hdata["video_path"]: w.open_video(vp))
+    elif argv and (argv[0].endswith(".nzmproject") or os.path.isdir(argv[0])):
+        QTimer.singleShot(150, lambda p=argv[0]: w.open_nzm_project(p))
     elif argv and os.path.isfile(argv[0]):
         w.open_video(argv[0])
     return app.exec()

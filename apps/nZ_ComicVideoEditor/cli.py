@@ -19,10 +19,12 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd")
 
     p_gui = sub.add_parser("gui", help="Mở giao diện Desktop kéo thả tiếng Việt")
-    p_gui.add_argument("path", nargs="?", default=None, help="Thư mục dự án hoặc file .nzcomic.json")
+    p_gui.add_argument("path", nargs="?", default=None, help="Thư mục dự án, *.nzmproject/ hoặc file .nzcomic.json")
+    p_gui.add_argument("--project", default=None, help="Thư mục dự án thống nhất *.nzmproject/")
 
     p_run = sub.add_parser("build", help="Đồng bộ và xuất video tự động từ dòng lệnh")
     p_run.add_argument("folder", nargs="?", help="Thư mục dự án tổng (chứa Image/, audio, text)")
+    p_run.add_argument("--project", default=None, help="Thư mục dự án thống nhất *.nzmproject/ (tự nạp ảnh/giọng/kịch bản & đồng bộ ngược)")
     p_run.add_argument("--images", help="Thư mục ảnh truyện tranh")
     p_run.add_argument("--audio", help="Đường dẫn tệp âm thanh giọng đọc")
     p_run.add_argument("--script", help="Đường dẫn tệp văn bản truyện (.txt)")
@@ -45,9 +47,41 @@ def main(argv: list[str] | None = None) -> int:
     if not args.cmd or args.cmd == "gui":
         from nzcomic.gui import launch_gui
 
-        return launch_gui(initial_path=getattr(args, "path", None))
+        raw_path = getattr(args, "path", None)
+        nzm_proj = getattr(args, "project", None)
+        if not nzm_proj and raw_path and str(raw_path).endswith(".nzmproject"):
+            nzm_proj = raw_path
+            raw_path = None
+        return launch_gui(initial_path=raw_path, nzm_project=nzm_proj)
 
     if args.cmd == "build":
+        nzm_dir: Path | None = None
+        if getattr(args, "project", None):
+            from nzcomic import nzm_project_bridge as bridge
+            from nz_media_sdk.project import PROJECT_FILENAME, NzmProject
+
+            p_raw = Path(args.project)
+            nzm_dir = p_raw.parent if p_raw.name == PROJECT_FILENAME else p_raw
+            if (nzm_dir / PROJECT_FILENAME).is_file():
+                nzm_proj = NzmProject.open(nzm_dir)
+                if not args.images and (nzm_dir / "assets" / "images").is_dir():
+                    if any((nzm_dir / "assets" / "images").iterdir()):
+                        args.images = str(nzm_dir / "assets" / "images")
+                if not args.audio:
+                    raw_aud = str(nzm_proj.artifacts.get("vocals_wav") or "").strip()
+                    if raw_aud:
+                        ap_cand = Path(raw_aud)
+                        if not ap_cand.is_absolute():
+                            ap_cand = (nzm_dir / ap_cand).resolve()
+                        if ap_cand.is_file():
+                            args.audio = str(ap_cand)
+                if not args.script and (nzm_dir / "script").is_dir():
+                    scripts = sorted((nzm_dir / "script").glob("*.md")) + sorted((nzm_dir / "script").glob("*.txt"))
+                    if scripts:
+                        args.script = str(scripts[0])
+            if not args.out_dir:
+                args.out_dir = str(nzm_dir / "renders")
+
         inputs = []
         if args.folder:
             inputs.append(args.folder)
@@ -106,13 +140,29 @@ def main(argv: list[str] | None = None) -> int:
             outputs=OutputTargets(export_video=not args.no_video),
             clips=clips,
         )
-        proj.save_json(out_dir / f"{basename}.nzcomic.json")
+        saved_json = out_dir / f"{basename}.nzcomic.json"
+        proj.save_json(saved_json)
 
         rep = render.export_all_outputs(
             project=proj,
             status=lambda m, p: print(f"[{int(p * 100):3d}%] {m}"),
             max_clips=args.max_clips,
         )
+        if nzm_dir is not None:
+            from nzcomic import nzm_project_bridge as bridge
+            from nz_media_sdk.project import NzmProject
+
+            bridge.sync_from_nzcomic(nzm_dir, saved_json)
+            if rep.video_path and Path(rep.video_path).is_file():
+                nzm_proj = NzmProject.open(nzm_dir)
+                with nzm_proj.lock():
+                    try:
+                        rel = Path(rep.video_path).resolve().relative_to(nzm_proj.project_dir.resolve()).as_posix()
+                    except ValueError:
+                        rel = str(rep.video_path)
+                    nzm_proj.artifacts["final_mp4"] = rel
+                    nzm_proj.mark_step_clean("final_mp4")
+                    nzm_proj.save()
         print("\n✓ HOÀN TẤT:")
         if rep.video_path:
             print(f"  Video        : {rep.video_path} ({rep.encoder_used})")
