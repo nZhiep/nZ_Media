@@ -25,5 +25,6 @@ pub use models::{
 pub use separate::{find_python, find_separate_script, run_separate, SeparateReport, SeparateRequest};
 pub use transcribe::{
     parse_whisper_json, run_transcribe, Segment, TranscribeReport, TranscribeRequest, Word,
+    DEFAULT_ASR_MODEL,
 };
 pub use tts::{find_tts_script, run_tts, run_tts_list_voices, TtsRequest, VALID_TTS_MODES};

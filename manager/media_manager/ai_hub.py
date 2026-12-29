@@ -449,7 +449,7 @@ def job_quick_nzm(op: str, params: dict[str, Any], ctx: JobContext) -> dict[str,
         if not inp:
             raise ValueError("Cần nhập đường dẫn file audio/video.")
         cmd = [str(nzm), "transcribe", inp, "--lang", str(params.get("lang") or "vi"),
-               "--model", str(params.get("model") or "small-q5"),
+               "--model", str(params.get("model") or "large-v3-turbo-q5"),
                "--backend", str(params.get("backend") or "auto"), "--json"]
         if params.get("vad", True):
             cmd.append("--vad")

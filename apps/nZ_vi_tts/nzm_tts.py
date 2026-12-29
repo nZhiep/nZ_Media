@@ -41,6 +41,7 @@ _DEFAULT_SCRIPT = _MEDIA_ROOT / "tools" / "tts_dml.py"
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 last_error: str = ""
+last_is_domain_error: bool = False
 last_meta: dict[str, Any] = {}
 _warned: set[str] = set()
 _proc_lock = threading.Lock()
@@ -257,6 +258,64 @@ def shutdown() -> None:
 atexit.register(shutdown)
 
 
+class _TtsSidecarError(RuntimeError):
+    """Lỗi nghiệp vụ từ tts_dml.py (giọng không hợp lệ, văn bản rỗng, thiếu file mẫu...)."""
+
+
+def _synthesize_to_ext(
+    ext: str,
+    text: str,
+    voice_id: str,
+    tone: str = "goc",
+    speed: float = 1.0,
+    trim: bool = True,
+    *,
+    polish: Optional[bool] = None,
+    ref_audio: Optional[str] = None,
+    data_dir: Optional[Path] = None,
+    pronunciations: Optional[dict[str, str]] = None,
+) -> Optional[bytes]:
+    global last_error, last_is_domain_error, last_meta
+    use_polish = _polish_enabled() if polish is None else bool(polish)
+    clean_ext = ext.lstrip(".").lower() or "mp3"
+    try:
+        with tempfile.TemporaryDirectory(prefix="nzm_vi_tts_") as tmp:
+            out_file = Path(tmp) / f"out.{clean_ext}"
+            req: dict[str, Any] = {
+                "op": "synth",
+                "text": text,
+                "voice": voice_id,
+                "tone": tone,
+                "speed": float(speed),
+                "trim": bool(trim),
+                "polish": use_polish,
+                "out": str(out_file),
+            }
+            if ref_audio:
+                req["ref_audio"] = str(ref_audio)
+            if pronunciations:
+                req["pronunciations"] = dict(pronunciations)
+            resp = _request(req, data_dir=data_dir)
+            if not resp.get("ok"):
+                raise _TtsSidecarError(resp.get("error") or "tts_dml.py báo lỗi không rõ.")
+            data = out_file.read_bytes()
+            last_error = ""
+            last_is_domain_error = False
+            last_meta = resp
+            return data
+    except _TtsSidecarError as e:
+        last_error = str(e)
+        last_is_domain_error = True
+        raise ValueError(last_error) from e
+    except Exception as e:
+        last_error = str(e)
+        last_is_domain_error = False
+        if backend_mode() == "nzm":
+            raise
+        _warn("fallback", f"tts_dml.py lỗi ({e}) — tự rơi về backend legacy")
+        return None
+
+
 def synthesize_mp3(
     text: str,
     voice_id: str,
@@ -267,38 +326,48 @@ def synthesize_mp3(
     polish: Optional[bool] = None,
     ref_audio: Optional[str] = None,
     data_dir: Optional[Path] = None,
+    pronunciations: Optional[dict[str, str]] = None,
 ) -> Optional[bytes]:
     """Tổng hợp 1 đoạn sang MP3 qua `tts_dml.py --serve-stdio`. Trả None nếu auto mode cần fallback."""
-    global last_error, last_meta
-    use_polish = _polish_enabled() if polish is None else bool(polish)
-    try:
-        with tempfile.TemporaryDirectory(prefix="nzm_vi_tts_") as tmp:
-            out_mp3 = Path(tmp) / "out.mp3"
-            req: dict[str, Any] = {
-                "op": "synth",
-                "text": text,
-                "voice": voice_id,
-                "tone": tone,
-                "speed": float(speed),
-                "trim": bool(trim),
-                "polish": use_polish,
-                "out": str(out_mp3),
-            }
-            if ref_audio:
-                req["ref_audio"] = str(ref_audio)
-            resp = _request(req, data_dir=data_dir)
-            if not resp.get("ok"):
-                raise RuntimeError(resp.get("error") or "tts_dml.py báo lỗi không rõ.")
-            data = out_mp3.read_bytes()
-            last_error = ""
-            last_meta = resp
-            return data
-    except Exception as e:
-        last_error = str(e)
-        if backend_mode() == "nzm":
-            raise
-        _warn("fallback", f"tts_dml.py lỗi ({e}) — tự rơi về backend legacy")
-        return None
+    return _synthesize_to_ext(
+        "mp3",
+        text,
+        voice_id,
+        tone=tone,
+        speed=speed,
+        trim=trim,
+        polish=polish,
+        ref_audio=ref_audio,
+        data_dir=data_dir,
+        pronunciations=pronunciations,
+    )
+
+
+def synthesize_wav(
+    text: str,
+    voice_id: str,
+    tone: str = "goc",
+    speed: float = 1.0,
+    trim: bool = True,
+    *,
+    polish: Optional[bool] = None,
+    ref_audio: Optional[str] = None,
+    data_dir: Optional[Path] = None,
+    pronunciations: Optional[dict[str, str]] = None,
+) -> Optional[bytes]:
+    """Tổng hợp 1 đoạn trực tiếp sang WAV PCM16 qua `tts_dml.py --serve-stdio` (không cần FFmpeg)."""
+    return _synthesize_to_ext(
+        "wav",
+        text,
+        voice_id,
+        tone=tone,
+        speed=speed,
+        trim=trim,
+        polish=polish,
+        ref_audio=ref_audio,
+        data_dir=data_dir,
+        pronunciations=pronunciations,
+    )
 
 
 def synthesize_batch_mp3(

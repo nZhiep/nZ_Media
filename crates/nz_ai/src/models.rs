@@ -57,6 +57,16 @@ pub const CATALOG: &[ModelSpec] = &[
         expected_sha256: "98a4691eb23a3a2afe91b0773bea5b2b4bcd5e7432a49e588724e84268711f11",
     },
     ModelSpec {
+        id: "whisper-runtime-vulkan",
+        kind: ModelKind::RuntimeZip,
+        description: "whisper.cpp Windows x64 (Vulkan GPU, không cần CUDA)",
+        url: "https://github.com/jerryshell/whisper.cpp-windows-vulkan-bin/releases/download/v1.0.0/whisper.cpp-windows-vulkan.zip",
+        rel_path: "whisper",
+        size_mb: 17.49,
+        entry_file: Some("whisper-cli.exe"),
+        expected_sha256: "a5d408c72e460433b39875f74a0b6e27e60a3724301d478fe9873db7ff4098e0",
+    },
+    ModelSpec {
         id: "silero-vad",
         kind: ModelKind::VadModel,
         description: "Silero VAD v5.1.2 GGML (lọc im lặng, chống bịa chữ)",
@@ -648,6 +658,7 @@ mod tests {
         for id in [
             "whisper-runtime",
             "whisper-runtime-blas",
+            "whisper-runtime-vulkan",
             "silero-vad",
             "tiny-q5",
             "small-q5",

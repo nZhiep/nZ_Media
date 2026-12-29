@@ -85,7 +85,7 @@ def parse_report_dicts(data: dict) -> tuple[list[dict], str, str, float]:
     segs.sort(key=lambda x: x["start"])
     return (
         segs,
-        str(data.get("model") or "small-q5"),
+        str(data.get("model") or "large-v3-turbo-q5"),
         str(data.get("backend_used") or "cpu"),
         float(data.get("duration") or 0.0),
     )
@@ -94,7 +94,7 @@ def parse_report_dicts(data: dict) -> tuple[list[dict], str, str, float]:
 def transcribe_nzm(
     audio_path: str | Path,
     language: str = "vi",
-    model: str = "small-q5",
+    model: str = "large-v3-turbo-q5",
     device: str = "auto",
     use_cache: bool = True,
     status: TranscribeStatusCb = None,
@@ -112,7 +112,7 @@ def transcribe_nzm(
         "--lang",
         language or "vi",
         "--model",
-        model or "small-q5",
+        model or "large-v3-turbo-q5",
         "--beam",
         "3",
         "--backend",

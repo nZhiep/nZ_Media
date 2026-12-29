@@ -395,6 +395,8 @@ def build_full_timeline(
     project: NzmProject,
     *,
     out_mp4: str | Path | None = None,
+    audio_mode: str | None = None,
+    include_audio: bool | None = None,
 ) -> dict[str, Any]:
     """Sinh dict timeline JSON đa cảnh kết hợp toàn bộ `project.scenes` theo thứ tự.
 
@@ -536,7 +538,9 @@ def build_full_timeline(
             "karaoke": False,
         }
 
-    vocals_raw = str(project.artifacts.get("vocals_wav") or "").strip()
+    resolved_mode = str(audio_mode or project.metadata.get("audio_mode") or "auto").strip().lower()
+    want_audio = (include_audio is not False) and (resolved_mode != "silent")
+    vocals_raw = str(project.artifacts.get("vocals_wav") or "").strip() if want_audio else ""
     if vocals_raw:
         vp = Path(vocals_raw)
         resolved_audio = vp if vp.is_absolute() else (project.project_dir / vp)

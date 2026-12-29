@@ -100,33 +100,16 @@ def main(argv=None) -> int:
 
         def _cli_synth(seg: dict, out_wav: Path) -> None:
             txt = str(seg.get("dst_text") or seg.get("src_text") or "").strip()
-            spk = str(seg.get("speaker") or "").strip()
-            ch = proj.characters.get(spk) if isinstance(proj.characters, dict) else None
-            req_voice = str((ch or {}).get("voice_id") or a.voice or "mai_anh").strip()
-            v_id = resolve_voice(req_voice) or resolve_voice("mai_anh") or "mai_anh"
-            raw_bytes = synth_text(txt, v_id, float(a.speed), str(a.tone or "goc"))
+            spec = nzm_project_bridge.resolve_segment_voice(proj, seg, default_voice=str(a.voice or "mai_anh"))
+            v_id = resolve_voice(spec["voice_id"]) or resolve_voice("mai_anh") or "mai_anh"
+            tone_use = str(a.tone or spec.get("tone") or "goc")
+            speed_use = float(a.speed) if a.speed != 1.0 else float(spec.get("speed") or 1.0)
+            raw_bytes = synth_text(txt, v_id, speed_use, tone_use)
             if raw_bytes[:4] == b"RIFF":
-                out_wav.parent.mkdir(parents=True, exist_ok=True)
-                out_wav.write_bytes(raw_bytes)
+                nzm_project_bridge.validate_pcm_wav_bytes(raw_bytes)
+                nzm_project_bridge._atomic_write_bytes(out_wav, raw_bytes)
                 return
-            ffmpeg = shutil.which("ffmpeg")
-            if ffmpeg:
-                out_wav.parent.mkdir(parents=True, exist_ok=True)
-                with tempfile.TemporaryDirectory(prefix="nzm_cli_tts_") as td:
-                    tmp_mp3 = Path(td) / "in.mp3"
-                    tmp_wav = out_wav.with_name(out_wav.name + ".tmp.wav")
-                    tmp_mp3.write_bytes(raw_bytes)
-                    proc = subprocess.run(
-                        [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(tmp_mp3), str(tmp_wav)],
-                        capture_output=True,
-                        text=True,
-                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                    )
-                    if proc.returncode == 0 and tmp_wav.is_file():
-                        os.replace(tmp_wav, out_wav)
-                        return
-            out_wav.parent.mkdir(parents=True, exist_ok=True)
-            out_wav.write_bytes(raw_bytes)
+            nzm_project_bridge.convert_mp3_bytes_to_wav(raw_bytes, out_wav)
 
         res = nzm_project_bridge.synthesize_dirty_segments(pdir, synth_fn=_cli_synth)
         print(json.dumps(res, ensure_ascii=False, indent=2))

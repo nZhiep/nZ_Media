@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 from collections import OrderedDict, deque
+import concurrent.futures
 import gc
 import hashlib
 import importlib.util
@@ -707,7 +708,7 @@ def _sample_logits(
 
 
 # ── Engine helper ─────────────────────────────────────────────────────────────
-def _make_session_options(ort, is_dml: bool, threads: int = 0):
+def _make_session_options(ort, is_dml: bool, threads: int = 0, allow_spinning: bool = False):
     so = ort.SessionOptions()
     so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
     so.log_severity_level = 3
@@ -718,7 +719,7 @@ def _make_session_options(ort, is_dml: bool, threads: int = 0):
         so.inter_op_num_threads = 1
         intra = int(threads) if threads and threads > 0 else min(max((os.cpu_count() or 8) // 2, 1), 8)
         so.intra_op_num_threads = intra
-        so.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        so.add_session_config_entry("session.intra_op.allow_spinning", "1" if allow_spinning else "0")
     return so
 
 
@@ -762,8 +763,9 @@ class TurboOnnxEngine:
         self.vd, self.repo_root = _resolve_turbo_dir(self.subfolder, models_dir)
         self.cd = _resolve_moss_dir(models_dir)
         self._lock = threading.RLock()
-        self._so_cpu = _make_session_options(self.ort, False, threads)
-        self._so_dml = _make_session_options(self.ort, True, threads)
+        cpu_thr = int(threads) if threads and threads > 0 else min(max((os.cpu_count() or 8) // 2, 1), 4)
+        self._so_cpu = _make_session_options(self.ort, False, cpu_thr, allow_spinning=True)
+        self._so_dml = _make_session_options(self.ort, True, cpu_thr)
 
         dml_prov = ["DmlExecutionProvider", "CPUExecutionProvider"]
         cpu_prov = ["CPUExecutionProvider"]
@@ -779,9 +781,9 @@ class TurboOnnxEngine:
         self.sess_dec = _open(self.vd / "vieneu_decode_step.onnx", use_dml_decode)
         # acoustic_cached gọi 16 kernel 1-token liên tiếp/frame -> luôn nhanh hơn ~18x trên CPU
         self.sess_ac = _open(self.vd / "vieneu_acoustic_cached.onnx", False)
-        self.sess_codec_dec = _open(self.cd / "moss_audio_tokenizer_decode_full.onnx", use_dml_codec)
 
         self.sess_codec_step = None
+        self.sess_codec_dec = None
         self._codec_stream_spec = None
         self._codec_step_out_names: list[str] = []
         meta_path = self.cd / "codec_browser_onnx_meta.json"
@@ -794,6 +796,8 @@ class TurboOnnxEngine:
                 self._codec_step_out_names = [o.name for o in self.sess_codec_step.get_outputs()]
             except Exception:
                 self.sess_codec_step = None
+        if self.sess_codec_step is None:
+            self.sess_codec_dec = _open(self.cd / "moss_audio_tokenizer_decode_full.onnx", use_dml_codec)
 
         self.providers_map = {
             "prefill": self.sess_pre.get_providers()[0],
@@ -812,6 +816,9 @@ class TurboOnnxEngine:
         self.L_loc = int(c.get("local_num_hidden_layers", 1))
         self.nH_loc = int(c.get("local_num_attention_heads", 8))
         self.hd_loc = self.hidden // self.nH_loc
+        self._empty_ac_kv = np.zeros((1, self.nH_loc, 0, self.hd_loc), dtype=np.float32)
+        self._ac_pos01 = np.array([[0, 1]], np.int64)
+        self._ac_pos_ch = [np.array([[ch + 1]], np.int64) for ch in range(1, self.n_vq)]
         self.audio_pad = int(c["audio_pad_token_id"])
         self.tps = int(c["text_prompt_start_token_id"])
         self.tpe = int(c["text_prompt_end_token_id"])
@@ -935,6 +942,15 @@ class TurboOnnxEngine:
             emb = emb + anchor[None]
         return emb[None].astype(np.float32)
 
+    def _embed_single_slot(self, codes: list[int], anchor: Optional[np.ndarray]) -> np.ndarray:
+        emb = self.text_emb[self.sgs].copy()
+        for ch, code in enumerate(codes):
+            if code != self.audio_pad:
+                emb += self.audio_emb[ch][code]
+        if anchor is not None:
+            emb += anchor
+        return emb.reshape(1, 1, self.hidden)
+
     def _build_rows(self, phonemes: str, ref_codes: Optional[np.ndarray]) -> np.ndarray:
         phone_ids = self.tokenizer.encode(phonemes, add_special_tokens=False).ids
         text_ids = [self.default_style_id, self.tps] + list(phone_ids) + [self.tpe]
@@ -958,9 +974,9 @@ class TurboOnnxEngine:
         hist: Optional[_RepetitionHistory],
     ) -> tuple[list[int], bool]:
         H = self.hidden
-        empty = np.zeros((1, self.nH_loc, 0, self.hd_loc), dtype=np.float32)
+        empty = self._empty_ac_kv
         tok = np.stack([h[0].astype(np.float32), self.text_emb[self.sgs]])[None].astype(np.float32)
-        feed: dict[str, Any] = {"token_emb": tok, "position_ids": np.array([[0, 1]], np.int64)}
+        feed: dict[str, Any] = {"token_emb": tok, "position_ids": self._ac_pos01}
         for i in range(self.L_loc):
             feed[f"past_k_{i}"] = empty
             feed[f"past_v_{i}"] = empty
@@ -981,7 +997,7 @@ class TurboOnnxEngine:
         codes = [_samp(0, hidden[0, 1])]
         for ch in range(1, self.n_vq):
             emb = self.audio_emb[ch - 1][codes[-1]].astype(np.float32)
-            feed = {"token_emb": emb.reshape(1, 1, H), "position_ids": np.array([[ch + 1]], np.int64)}
+            feed = {"token_emb": emb.reshape(1, 1, H), "position_ids": self._ac_pos_ch[ch - 1]}
             for i in range(self.L_loc):
                 feed[f"past_k_{i}"] = pk[i]
                 feed[f"past_v_{i}"] = pv[i]
@@ -1067,10 +1083,7 @@ class TurboOnnxEngine:
                     frames.append(np.asarray(codes, dtype=np.int64))
                     if eos:
                         break
-                    slot = np.full((1, self.n_vq + 1), self.audio_pad, dtype=np.int64)
-                    slot[0, 0] = self.sgs
-                    slot[0, 1:] = codes
-                    se = self._embed_rows(slot, anchor)
+                    se = self._embed_single_slot(codes, anchor)
                     feed: dict[str, Any] = {"inputs_embeds": se, "position_ids": np.array([[t_prompt + t]], np.int64)}
                     for i in range(self.L):
                         feed[f"past_k_{i}"] = past_k[i]
@@ -1146,7 +1159,7 @@ class NanoOnnxEngine:
         use_dml_heavy: bool = False,
         models_dir: Optional[Path] = None,
         threads: int = 0,
-        steps: int = 16,
+        steps: int = 12,
         cfg: float = 3.0,
     ):
         ensure_tts_deps()
@@ -1155,19 +1168,20 @@ class NanoOnnxEngine:
         self.steps = int(steps)
         self.cfg_scale = float(cfg)
         self._lock = threading.RLock()
-        so_cpu = _make_session_options(self.ort, False, threads)
-        so_dml = _make_session_options(self.ort, True, threads)
+        self._dec_lock = threading.Lock() if use_dml_heavy else None
+        cpu_count = os.cpu_count() or 8
+        nano_thr = int(threads) if threads and threads > 0 else (5 if cpu_count >= 8 else min(max(cpu_count // 2, 1), 4))
+        so_cpu = _make_session_options(self.ort, False, nano_thr, allow_spinning=False)
+        so_dml = _make_session_options(self.ort, True, nano_thr)
         dml_prov = ["DmlExecutionProvider", "CPUExecutionProvider"]
         cpu_prov = ["CPUExecutionProvider"]
 
-        # text_encoder & duration_predictor luôn nhanh hơn ~14x trên CPU
+        # text_encoder, duration_predictor & vector_estimator (nhiều bước nhỏ tuần tự)
+        # chạy nhanh hơn >2x trên CPU (và >3x khi song song hóa chunk), còn codec_decoder
+        # chạy nhanh hơn ~3.5-4x trên DirectML.
         self.s_text = self.ort.InferenceSession(str(self.d / "text_encoder.onnx"), so_cpu, providers=cpu_prov)
         self.s_dur = self.ort.InferenceSession(str(self.d / "duration_predictor.onnx"), so_cpu, providers=cpu_prov)
-        self.s_ve = self.ort.InferenceSession(
-            str(self.d / "vector_estimator.onnx"),
-            so_dml if use_dml_heavy else so_cpu,
-            providers=dml_prov if use_dml_heavy else cpu_prov,
-        )
+        self.s_ve = self.ort.InferenceSession(str(self.d / "vector_estimator.onnx"), so_cpu, providers=cpu_prov)
         self.s_dec = self.ort.InferenceSession(
             str(self.d / "codec_decoder.onnx"),
             so_dml if use_dml_heavy else so_cpu,
@@ -1220,33 +1234,36 @@ class NanoOnnxEngine:
 
     def _infer_chunk(self, phonemes: str, spk: np.ndarray, style: np.ndarray, speed: float = 1.0) -> np.ndarray:
         from vieneu_utils.core_utils import trim_and_fade  # noqa: PLC0415
-        with self._lock:
-            spk_in = np.asarray(spk, dtype=np.float32).reshape(1, -1)
-            st_in = np.asarray(style, dtype=np.float32).reshape(1, *style.shape[-2:])
-            ids = self._encode_phones(phonemes)
-            mask = ids != self.pad
-            ctx = self.s_text.run(None, {"ids": ids, "style": st_in})[0]
-            log_s = float(self.s_dur.run(None, {"ctx": ctx, "ctx_mask": mask, "spk": spk_in})[0][0])
-            secs = min(math.exp(log_s) / max(float(speed), 1e-3), _MAX_CHUNK_SECONDS_NANO)
-            T = max(_MIN_NANO_FRAMES, int(round(secs * self.fps)))
-            rng = np.random.default_rng()
-            x = rng.standard_normal((1, 144, T)).astype(np.float32)
-            n = max(1, self.steps)
-            tg = np.linspace(0.0, 1.0, n + 1, dtype=np.float64)
-            for i in range(n):
-                t = np.array([tg[i]], dtype=np.float32)
-                v = self.s_ve.run(None, {
-                    "x": x, "t": t, "ctx": ctx, "ctx_mask": mask, "spk": spk_in, "style": st_in
+        spk_in = np.asarray(spk, dtype=np.float32).reshape(1, -1)
+        st_in = np.asarray(style, dtype=np.float32).reshape(1, *style.shape[-2:])
+        ids = self._encode_phones(phonemes)
+        mask = ids != self.pad
+        ctx = self.s_text.run(None, {"ids": ids, "style": st_in})[0]
+        log_s = float(self.s_dur.run(None, {"ctx": ctx, "ctx_mask": mask, "spk": spk_in})[0][0])
+        secs = min(math.exp(log_s) / max(float(speed), 1e-3), _MAX_CHUNK_SECONDS_NANO)
+        T = max(_MIN_NANO_FRAMES, int(round(secs * self.fps)))
+        rng = np.random.default_rng()
+        x = rng.standard_normal((1, 144, T)).astype(np.float32)
+        n = max(1, self.steps)
+        tg = np.linspace(0.0, 1.0, n + 1, dtype=np.float64)
+        for i in range(n):
+            t = np.array([tg[i]], dtype=np.float32)
+            v = self.s_ve.run(None, {
+                "x": x, "t": t, "ctx": ctx, "ctx_mask": mask, "spk": spk_in, "style": st_in
+            })[0]
+            if self.cfg_scale > 0:
+                vu = self.s_ve.run(None, {
+                    "x": x, "t": t, "ctx": self._null_ctx, "ctx_mask": self._null_mask,
+                    "spk": self.null_spk, "style": self.null_style
                 })[0]
-                if self.cfg_scale > 0:
-                    vu = self.s_ve.run(None, {
-                        "x": x, "t": t, "ctx": self._null_ctx, "ctx_mask": self._null_mask,
-                        "spk": self.null_spk, "style": self.null_style
-                    })[0]
-                    v = vu + np.float32(self.cfg_scale) * (v - vu)
-                x = x + np.float32(tg[i + 1] - tg[i]) * v
+                v = vu + np.float32(self.cfg_scale) * (v - vu)
+            x = x + np.float32(tg[i + 1] - tg[i]) * v
+        if self._dec_lock is not None:
+            with self._dec_lock:
+                wav = self.s_dec.run(None, {"x": x})[0][0, 0]
+        else:
             wav = self.s_dec.run(None, {"x": x})[0][0, 0]
-            return trim_and_fade(np.clip(wav, -1.0, 1.0).astype(np.float32), self.SAMPLE_RATE)
+        return trim_and_fade(np.clip(wav, -1.0, 1.0).astype(np.float32), self.SAMPLE_RATE)
 
     def synthesize(
         self,
@@ -1275,10 +1292,20 @@ class NanoOnnxEngine:
         chunks, gaps = normalize_to_chunks_v3_with_gaps(prep_text, max_chars=140)
         if not chunks:
             return np.zeros(0, dtype=np.float32), self.SAMPLE_RATE, True
-        wavs = [
-            self._infer_chunk(phonemize_text_with_emotions(ch), p["speaker_emb"], p["style"], speed=speed)
-            for ch in chunks
-        ]
+        phonemes_list = [phonemize_text_with_emotions(ch) for ch in chunks]
+        cpu_count = os.cpu_count() or 1
+        max_workers = min(4, len(phonemes_list), max(2, cpu_count // 4)) if len(phonemes_list) >= 2 and cpu_count >= 4 else 1
+        if max_workers > 1:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as ex:
+                wavs = list(ex.map(
+                    lambda ph: self._infer_chunk(ph, p["speaker_emb"], p["style"], speed=speed),
+                    phonemes_list,
+                ))
+        else:
+            wavs = [
+                self._infer_chunk(ph, p["speaker_emb"], p["style"], speed=speed)
+                for ph in phonemes_list
+            ]
         wav = join_audio_chunks(wavs, self.SAMPLE_RATE, silence_ps=gaps_to_silence(gaps))
         return np.asarray(wav, dtype=np.float32), self.SAMPLE_RATE, True
 
@@ -1555,10 +1582,17 @@ def postprocess_audio(
 
 # ── Bộ điều phối vòng đời engine (dùng cho CLI batch & --serve-stdio) ─────────
 class TtsManager:
-    def __init__(self, mode: str = "auto", models_dir: Optional[Path] = None, data_dirs: Optional[list[Path]] = None):
+    def __init__(
+        self,
+        mode: str = "auto",
+        models_dir: Optional[Path] = None,
+        data_dirs: Optional[list[Path]] = None,
+        steps: Optional[int] = None,
+    ):
         self.mode = mode
         self.models_dir = models_dir
         self.data_dirs = data_dirs or _collect_data_dirs()
+        self.steps = int(steps) if steps is not None else 12
         self.engine = None
         self.loaded_mode: Optional[str] = None
         self.device_name = "CPU"
@@ -1570,13 +1604,16 @@ class TtsManager:
         ort = load_onnxruntime()
         return "DmlExecutionProvider" in ort.get_available_providers()
 
-    def ensure_loaded(self, mode: Optional[str] = None):
+    def ensure_loaded(self, mode: Optional[str] = None, steps: Optional[int] = None):
         target = (mode or self.mode or "auto").strip().lower()
         if target not in VALID_MODES:
             raise ValueError(f"Chế độ không hợp lệ: {target!r}. Chọn: {', '.join(VALID_MODES)}")
+        eff_steps = int(steps) if steps is not None else self.steps
         with self._lock:
             self._last_used = time.monotonic()
             if self.engine is not None and self.loaded_mode == target:
+                if hasattr(self.engine, "steps"):
+                    self.engine.steps = max(1, eff_steps)
                 return self.engine
             self.unload_locked()
             self.warnings = []
@@ -1629,18 +1666,18 @@ class TtsManager:
                 )
                 self.device_name = "CPU"
             elif target == "cpu-nano":
-                eng = NanoOnnxEngine(use_dml_heavy=False, models_dir=self.models_dir)
+                eng = NanoOnnxEngine(use_dml_heavy=False, models_dir=self.models_dir, steps=eff_steps)
                 self.device_name = "CPU"
             else:  # nano-dml
                 if not has_dml:
                     self.warnings.append("DmlExecutionProvider không khả dụng; nano-dml tự chuyển sang CPU.")
                 try:
-                    eng = NanoOnnxEngine(use_dml_heavy=has_dml, models_dir=self.models_dir)
+                    eng = NanoOnnxEngine(use_dml_heavy=has_dml, models_dir=self.models_dir, steps=eff_steps)
                 except Exception as exc:
                     if not has_dml:
                         raise
                     self.warnings.append(f"DirectML khởi tạo thất bại ({exc}); nano-dml tự chuyển sang CPU.")
-                    eng = NanoOnnxEngine(use_dml_heavy=False, models_dir=self.models_dir)
+                    eng = NanoOnnxEngine(use_dml_heavy=False, models_dir=self.models_dir, steps=eff_steps)
                 self.device_name = _dml_device_name() if eng.backend_used == "directml" else "CPU"
 
             self.engine = eng
@@ -1700,6 +1737,7 @@ class TtsManager:
         ref_audio: Optional[str] = None,
         mode: Optional[str] = None,
         pronunciations: Optional[dict[str, str]] = None,
+        steps: Optional[int] = None,
     ) -> dict[str, Any]:
         t0 = time.perf_counter()
         if not text or not text.strip():
@@ -1707,7 +1745,7 @@ class TtsManager:
         speed_f = float(speed)
         if not math.isfinite(speed_f):
             raise ValueError(f"Tốc độ đọc không hợp lệ (NaN/Inf): {speed!r}")
-        eng = self.ensure_loaded(mode)
+        eng = self.ensure_loaded(mode, steps=steps)
         with self._lock:
             self._last_used = time.monotonic()
             warnings = list(self.warnings)
@@ -1880,6 +1918,7 @@ def run_serve_stdio(
                         ref_audio=req.get("ref_audio") or None,
                         mode=req.get("mode") or None,
                         pronunciations=merged_prons,
+                        steps=int(req["steps"]) if req.get("steps") is not None else None,
                     )
                     emit_json(res)
                 else:
@@ -1907,6 +1946,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tone", default="goc", choices=list(TONES.keys()), help="Sắc thái giọng DSP")
     p.add_argument("--speed", type=float, default=1.0, help="Tốc độ đọc (mặc định 1.0)")
     p.add_argument("--mode", default="auto", choices=list(VALID_MODES), help="Chế độ engine")
+    p.add_argument("--steps", type=int, default=None, help="Số bước flow matching cho Nano (mặc định 12; khuyến nghị 8-16)")
     p.add_argument("--out", default="", help="Đường dẫn file đầu ra (.wav hoặc .mp3)")
     p.add_argument("--jobs", default="", help="Đường dẫn jobs.json để đọc theo lô")
     p.add_argument("--ref-audio", default="", help="File âm thanh mẫu để clone giọng")
@@ -1940,7 +1980,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     cli_pronunciations: Optional[dict[str, str]] = None
     if args.pronunciation_json:
         cli_pronunciations = _load_pronunciation_json(args.pronunciation_json)
-    mgr = TtsManager(mode=args.mode, models_dir=models_dir, data_dirs=data_dirs)
+    mgr = TtsManager(mode=args.mode, models_dir=models_dir, data_dirs=data_dirs, steps=args.steps)
 
     # 1. list-voices
     if args.text == "list-voices":
@@ -2003,6 +2043,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                     ref_audio=(job.get("ref_audio") or args.ref_audio or None),
                     mode=args.mode,
                     pronunciations=merged_prons,
+                    steps=int(job["steps"]) if job.get("steps") is not None else args.steps,
                 )
                 if "id" in job:
                     r["id"] = job["id"]

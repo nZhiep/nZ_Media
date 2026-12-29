@@ -67,11 +67,14 @@ pub struct TranscribeRequest {
     pub out_json: Option<PathBuf>,
 }
 
+pub const DEFAULT_ASR_MODEL: &str = "large-v3-turbo-q5";
+const ASR_FALLBACK_ORDER: &[&str] = &["large-v3-turbo-q5", "small-q5", "tiny-q5"];
+
 impl Default for TranscribeRequest {
     fn default() -> Self {
         Self {
             input: PathBuf::new(),
-            model: "small-q5".to_string(),
+            model: DEFAULT_ASR_MODEL.to_string(),
             lang: "vi".to_string(),
             beam: 5,
             word_timestamps: true,
@@ -88,6 +91,7 @@ impl Default for TranscribeRequest {
 
 pub fn normalize_model_id(name: &str) -> String {
     match name.trim().to_ascii_lowercase().as_str() {
+        "" | "auto" => "auto".to_string(),
         "tiny" | "tiny-q5_1" => "tiny-q5".to_string(),
         "small" | "small-q5_1" => "small-q5".to_string(),
         "large-v3" | "large-v3-turbo" | "large-v3-turbo-q5_0" | "turbo" => {
@@ -95,6 +99,67 @@ pub fn normalize_model_id(name: &str) -> String {
         }
         other => other.to_string(),
     }
+}
+
+fn resolve_asr_model(
+    requested: &str,
+    models_dir: &Path,
+    ai_dir: &Path,
+    warnings: &mut Vec<String>,
+) -> Result<(String, PathBuf, Option<(u64, u128)>)> {
+    let model_id = normalize_model_id(requested);
+    let p = Path::new(&model_id);
+    if p.is_file() {
+        let stamp = fs::metadata(p).ok().map(|m| {
+            let mtime_ns = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            (m.len(), mtime_ns)
+        });
+        let path_buf = p.to_path_buf();
+        return Ok((model_id, path_buf, stamp));
+    }
+
+    if model_id == "auto" || model_id == DEFAULT_ASR_MODEL {
+        for &cand in ASR_FALLBACK_ORDER {
+            if let Some(spec) = find_spec(cand) {
+                let target = spec_target_path(spec, models_dir, ai_dir);
+                if target.is_file() {
+                    if cand != DEFAULT_ASR_MODEL {
+                        warnings.push(format!(
+                            "Chưa tải model mặc định {DEFAULT_ASR_MODEL}; tự dùng model dự phòng {cand}."
+                        ));
+                    }
+                    return Ok((cand.to_string(), target, None));
+                }
+            }
+        }
+        return Err(Error::Other(format!(
+            "Chưa tải model ASR nào (mặc định: {DEFAULT_ASR_MODEL}; dự phòng: small-q5, tiny-q5). Chạy: nzm models download {DEFAULT_ASR_MODEL}"
+        )));
+    }
+
+    if let Some(spec) = find_spec(&model_id) {
+        let target = spec_target_path(spec, models_dir, ai_dir);
+        if !target.is_file() {
+            return Err(Error::Other(format!(
+                "Chưa tải model `{model_id}` tại {}. Chạy: nzm models download {model_id}",
+                target.display()
+            )));
+        }
+        return Ok((model_id, target, None));
+    }
+
+    Err(Error::invalid(
+        "model",
+        format!(
+            "không nhận ra model `{}` (hỗ trợ: large-v3-turbo-q5, small-q5, tiny-q5, auto hoặc đường dẫn .bin)",
+            requested
+        ),
+    ))
 }
 
 pub fn find_whisper_exe(ai_dir: &Path) -> Option<PathBuf> {
@@ -416,38 +481,11 @@ pub fn run_transcribe(
         )
     })?;
     let whisper_dir = whisper_exe.parent().unwrap_or_else(|| Path::new("."));
-    let (backend_used, use_gpu, device) = resolve_backend(&req.backend, whisper_dir)?;
+    let (backend_used, use_gpu, mut device) = resolve_backend(&req.backend, whisper_dir)?;
 
-    let model_id = normalize_model_id(&req.model);
-    let (model_path, custom_model_stamp) = {
-        let p = Path::new(&model_id);
-        if p.is_file() {
-            let stamp = fs::metadata(p).ok().map(|m| {
-                let mtime_ns = m
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map(|d| d.as_nanos())
-                    .unwrap_or(0);
-                (m.len(), mtime_ns)
-            });
-            (p.to_path_buf(), stamp)
-        } else if let Some(spec) = find_spec(&model_id) {
-            let target = spec_target_path(spec, &models_dir, &ai_dir);
-            if !target.is_file() {
-                return Err(Error::Other(format!(
-                    "Chưa tải model `{model_id}` tại {}. Chạy: nzm models download {model_id}",
-                    target.display()
-                )));
-            }
-            (target, None)
-        } else {
-            return Err(Error::invalid(
-                "model",
-                format!("không nhận ra model `{}` (hỗ trợ: tiny-q5, small-q5, large-v3-turbo-q5 hoặc đường dẫn .bin)", req.model),
-            ));
-        }
-    };
+    let mut model_warnings = Vec::new();
+    let (model_id, model_path, custom_model_stamp) =
+        resolve_asr_model(&req.model, &models_dir, &ai_dir, &mut model_warnings)?;
 
     let tmp_root = std::env::temp_dir().join(format!(
         "nzm_asr_{}_{}",
@@ -484,10 +522,8 @@ pub fn run_transcribe(
             }
         }
 
-        let mut warnings = Vec::new();
-        let threads = std::thread::available_parallelism()
-            .map(|n| n.get().clamp(1, 16))
-            .unwrap_or(4);
+        let mut warnings = model_warnings.clone();
+        let threads = resolve_whisper_threads();
 
         let mut cmd = Command::new(&whisper_exe);
         cmd.arg("-m")
@@ -508,6 +544,8 @@ pub fn run_transcribe(
 
         if !use_gpu {
             cmd.arg("-ng");
+        } else if let Some(gpu_id) = req.gpu {
+            cmd.arg("-dev").arg(gpu_id.to_string());
         }
         if let Some(hot) = req.hotwords.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
             cmd.arg("--prompt").arg(hot);
@@ -548,11 +586,18 @@ pub fn run_transcribe(
             })
         });
 
+        let target_gpu_idx = req.gpu.unwrap_or(0);
+        let mut detected_device: Option<String> = None;
         let mut tail = Vec::new();
         let status = loop {
             while let Ok(line) = rx.try_recv() {
                 if let Some(pct) = parse_progress_line(&line) {
                     progress("Nhận dạng lời nói", 0.08 + 0.90 * (pct / 100.0));
+                }
+                if use_gpu && backend_used == "vulkan" && detected_device.is_none() {
+                    if let Some(name) = parse_vulkan_device_line(&line, target_gpu_idx) {
+                        detected_device = Some(name);
+                    }
                 }
                 if !line.trim().is_empty() {
                     tail.push(line);
@@ -578,6 +623,11 @@ pub fn run_transcribe(
                 if let Some(pct) = parse_progress_line(&line) {
                     progress("Nhận dạng lời nói", 0.08 + 0.90 * (pct / 100.0));
                 }
+                if use_gpu && backend_used == "vulkan" && detected_device.is_none() {
+                    if let Some(name) = parse_vulkan_device_line(&line, target_gpu_idx) {
+                        detected_device = Some(name);
+                    }
+                }
                 if !line.trim().is_empty() {
                     tail.push(line);
                     if tail.len() > 20 {
@@ -593,12 +643,20 @@ pub fn run_transcribe(
             if let Some(pct) = parse_progress_line(&line) {
                 progress("Nhận dạng lời nói", 0.08 + 0.90 * (pct / 100.0));
             }
+            if use_gpu && backend_used == "vulkan" && detected_device.is_none() {
+                if let Some(name) = parse_vulkan_device_line(&line, target_gpu_idx) {
+                    detected_device = Some(name);
+                }
+            }
             if !line.trim().is_empty() {
                 tail.push(line);
                 if tail.len() > 20 {
                     tail.remove(0);
                 }
             }
+        }
+        if let Some(name) = detected_device {
+            device = name;
         }
         if !status.success() {
             return Err(Error::Other(format!(
@@ -654,6 +712,39 @@ pub fn run_transcribe(
         fs::write(out_path, text)?;
     }
     Ok(report)
+}
+
+fn resolve_whisper_threads() -> usize {
+    if let Ok(raw) = std::env::var("NZM_WHISPER_THREADS") {
+        if let Ok(v) = raw.trim().parse::<usize>() {
+            if v >= 1 {
+                return v.clamp(1, 64);
+            }
+        }
+    }
+    std::thread::available_parallelism()
+        .map(|n| n.get().clamp(1, 16))
+        .unwrap_or(4)
+}
+
+fn parse_vulkan_device_line(line: &str, target_idx: usize) -> Option<String> {
+    let rest = line.trim().strip_prefix("ggml_vulkan:")?.trim();
+    let (idx_part, after_eq) = rest.split_once('=')?;
+    let idx = idx_part.trim().parse::<usize>().ok()?;
+    if idx != target_idx {
+        return None;
+    }
+    let raw_name = after_eq.split('|').next()?.trim();
+    if raw_name.is_empty() {
+        return None;
+    }
+    let clean = raw_name
+        .strip_suffix("(NVIDIA)")
+        .or_else(|| raw_name.strip_suffix("(AMD)"))
+        .or_else(|| raw_name.strip_suffix("(Intel)"))
+        .map(str::trim)
+        .unwrap_or(raw_name);
+    Some(clean.to_string())
 }
 
 fn parse_progress_line(line: &str) -> Option<f64> {
@@ -806,5 +897,73 @@ mod tests {
         assert_eq!(segs[0].words[1].word, "好");
         assert_eq!(segs[0].words[2].word, "世");
         assert_eq!(segs[0].words[3].word, "界");
+    }
+
+    #[test]
+    fn parses_vulkan_device_name_from_stderr() {
+        let line = "ggml_vulkan: 0 = NVIDIA GeForce RTX 5060 (NVIDIA) | uma: 0 | fp16: 1 | bf16: 1";
+        assert_eq!(
+            parse_vulkan_device_line(line, 0).as_deref(),
+            Some("NVIDIA GeForce RTX 5060")
+        );
+        assert_eq!(parse_vulkan_device_line(line, 1), None);
+        assert_eq!(
+            parse_vulkan_device_line("ggml_vulkan: Found 1 Vulkan devices:", 0),
+            None
+        );
+    }
+
+    #[test]
+    fn default_asr_model_prefers_large_and_falls_back_to_small_or_tiny() {
+        assert_eq!(TranscribeRequest::default().model, "large-v3-turbo-q5");
+        assert_eq!(normalize_model_id(""), "auto");
+        assert_eq!(normalize_model_id("auto"), "auto");
+
+        let base = std::env::temp_dir().join(format!("nz_ai_asr_fb_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let models = base.join("models");
+        let ai = base.join("ai");
+        let wdir = models.join("whisper");
+        fs::create_dir_all(&wdir).unwrap();
+
+        // 1. Khi chỉ có tiny-q5 -> tự fallback sang tiny-q5 kèm warning
+        let tiny = wdir.join("ggml-tiny-q5_1.bin");
+        fs::write(&tiny, b"tiny").unwrap();
+        let mut warns = Vec::new();
+        let (id1, p1, _) = resolve_asr_model("large-v3-turbo-q5", &models, &ai, &mut warns).unwrap();
+        assert_eq!(id1, "tiny-q5");
+        assert_eq!(p1, tiny);
+        assert_eq!(warns.len(), 1);
+        assert!(warns[0].contains("tiny-q5"));
+
+        // 2. Có thêm small-q5 -> ưu tiên small-q5 trước tiny-q5
+        let small = wdir.join("ggml-small-q5_1.bin");
+        fs::write(&small, b"small").unwrap();
+        warns.clear();
+        let (id2, p2, _) = resolve_asr_model("auto", &models, &ai, &mut warns).unwrap();
+        assert_eq!(id2, "small-q5");
+        assert_eq!(p2, small);
+        assert_eq!(warns.len(), 1);
+
+        // 3. Có large-v3-turbo-q5 -> chọn mặc định và không có warning fallback
+        let large = wdir.join("ggml-large-v3-turbo-q5_0.bin");
+        fs::write(&large, b"large").unwrap();
+        warns.clear();
+        let (id3, p3, _) = resolve_asr_model("large-v3-turbo-q5", &models, &ai, &mut warns).unwrap();
+        assert_eq!(id3, "large-v3-turbo-q5");
+        assert_eq!(p3, large);
+        assert!(warns.is_empty());
+
+        // 4. Yêu cầu tường minh small-q5 -> dùng đúng small-q5 dù large có sẵn
+        let (id4, p4, _) = resolve_asr_model("small-q5", &models, &ai, &mut warns).unwrap();
+        assert_eq!(id4, "small-q5");
+        assert_eq!(p4, small);
+
+        // 5. Yêu cầu tường minh model chưa cài -> báo lỗi rõ ràng
+        let _ = fs::remove_file(&small);
+        let err = resolve_asr_model("small-q5", &models, &ai, &mut warns).unwrap_err();
+        assert!(err.to_string().contains("small-q5"));
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

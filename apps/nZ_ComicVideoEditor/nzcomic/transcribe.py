@@ -68,7 +68,7 @@ def transcribe_voiceover(
     audio_samples_16k: np.ndarray,
     duration: float,
     language: str = "vi",
-    model_name: str = "small",
+    model_name: str = "large-v3-turbo-q5",
     device: str = "auto",
     batch_size: int = 16,
     use_cache: bool = True,
@@ -81,7 +81,7 @@ def transcribe_voiceover(
         seg_dicts, model_used, backend_used, dur_used = nzm_asr.transcribe_nzm(
             p,
             language=language or "vi",
-            model=model_name or "small-q5",
+            model=model_name or "large-v3-turbo-q5",
             device=device,
             use_cache=use_cache,
             status=status,

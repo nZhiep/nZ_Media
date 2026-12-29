@@ -26,7 +26,7 @@ Dùng:
   nzm run     <recipe.json>   Chạy và ghi file output
   nzm voice   <voices.json|list>  Đổi giọng từng vai, chỉnh ngữ điệu và trộn WAV (gói A9)
   nzm models  list|download|verify|remove [id]   Quản lý kho model & runtime AI không-CUDA
-  nzm transcribe <audio|video> [--model small-q5] [--lang vi] [--beam 5] [--hotwords ...] [--vad|--no-vad] [--out f.json]
+  nzm transcribe <audio|video> [--model large-v3-turbo-q5] [--lang vi] [--beam 5] [--hotwords ...] [--vad|--no-vad] [--out f.json]
   nzm separate   <audio|video> --out-dir <dir> [--stem vocals|music|both] [--sr 16000|44100|48000] [--mono] [--audio-index N] [--overlap F] [--backend auto|gpu|cpu]
   nzm classify   <audio|video> [--spans prescan|spans.json] [--model yamnet-onnx-v1] [--music-threshold 0.4] [--audio-index N] [--backend auto|gpu|cpu]
   nzm tts        <text|list-voices> [--voice mai_anh] [--tone goc] [--speed 1.0] [--mode auto|dml|cpu-int8|cpu-nano|nano-dml] --out <file.wav|mp3>
@@ -52,7 +52,7 @@ Tùy chọn:
   --at <giây>    Thời điểm khung cần xem (lệnh preview)
   --cache <dir>  Thư mục đệm cho run, dry-run, preview, batch, film, voice hoặc transcribe
   --models-dir <dir> Thư mục lưu model AI (mặc định `<nZ_Media>/models` hoặc env `NZM_MODELS_DIR`)
-  --model <id>   Model ASR cho `transcribe`: tiny-q5 | small-q5 | large-v3-turbo-q5 | đường dẫn .bin
+  --model <id>   Model ASR cho `transcribe`: large-v3-turbo-q5 (mặc định) | small-q5 | tiny-q5 | auto | đường dẫn .bin
   --lang <code>  Ngôn ngữ cho `transcribe` (mặc định: vi)
   --beam <n>     Beam size cho `transcribe` (mặc định: 5)
   --hotwords <s> Từ khóa / tên riêng gợi ý cho `transcribe`
@@ -392,7 +392,7 @@ pub fn main_with(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i
                 };
                 let req = nz_ai::TranscribeRequest {
                     input: std::path::PathBuf::from(f),
-                    model: o.asr_model.clone().unwrap_or_else(|| "small-q5".to_string()),
+                    model: o.asr_model.clone().unwrap_or_else(|| nz_ai::DEFAULT_ASR_MODEL.to_string()),
                     lang: o.asr_lang.clone(),
                     beam: o.asr_beam,
                     word_timestamps: o.asr_word_timestamps,

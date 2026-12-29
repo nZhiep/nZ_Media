@@ -91,7 +91,7 @@ def parse_report(data: dict) -> tuple[list[Segment], str, str, str]:
     return (
         segments,
         str(data.get("language") or "vi"),
-        str(data.get("model") or "small-q5"),
+        str(data.get("model") or "large-v3-turbo-q5"),
         str(data.get("backend_used") or "cpu"),
     )
 
@@ -122,7 +122,7 @@ def transcribe_nzm(
         "--lang",
         language or "vi",
         "--model",
-        model or "small-q5",
+        model or "large-v3-turbo-q5",
         "--beam",
         str(max(1, int(beam_size))),
         "--backend",

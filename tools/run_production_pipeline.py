@@ -273,9 +273,21 @@ def _verify_live_output_mp4(
     has_audio = bool(probe.get("has_audio"))
     dur_s = float(probe.get("duration_s") or 0.0)
     aud_dur_s = float(probe.get("audio_duration_s") or 0.0)
-    effective_mode = "voiced" if (audio_mode == "voiced" or (audio_mode == "auto" and has_audio)) else "silent"
+    effective_mode = "voiced" if has_audio else "silent"
 
-    if audio_mode == "voiced":
+    if audio_mode == "silent":
+        if has_audio:
+            return {
+                "ok": False,
+                "path": str(mp4_path),
+                "size_bytes": int(st.st_size),
+                "audio_mode": audio_mode,
+                "effective_audio_mode": effective_mode,
+                "probe": probe,
+                "error": "Chế độ phim câm (--audio-mode silent) nhưng MP4 đầu ra vẫn chứa luồng âm thanh.",
+                "warnings": warnings,
+            }
+    elif audio_mode == "voiced":
         if not has_audio or aud_dur_s <= 0.0:
             return {
                 "ok": False,
@@ -505,6 +517,7 @@ def _build_episode_dag_steps(
     dry_run: bool,
     nzm_available: bool,
     input_digest: str,
+    audio_mode: str = "auto",
 ) -> list[dict[str, Any]]:
     """Tạo DAG 4 bước chuẩn: `prepare -> check -> render -> qa_gate` (tách riêng file dry-run và live)."""
     if dry_run:
@@ -566,12 +579,12 @@ def _build_episode_dag_steps(
     if full_tl_path.is_file():
         resolved_out, _ = incremental.resolve_timeline_output(full_tl_path)
         render_out = resolved_out
-        check_hash = f"{incremental.compute_timeline_input_hash(full_tl_path, 'check')}:nzm_check:live"
-        render_hash = incremental.compute_timeline_input_hash(full_tl_path, backend)
+        check_hash = f"{incremental.compute_timeline_input_hash(full_tl_path, 'check')}:nzm_check:{audio_mode}:live"
+        render_hash = f"{incremental.compute_timeline_input_hash(full_tl_path, backend)}:{audio_mode}"
     else:
         render_out = proj_dir / "renders" / "final.mp4"
-        check_hash = f"{input_digest}:nzm_check:live"
-        render_hash = f"{input_digest}:render:{backend}:live"
+        check_hash = f"{input_digest}:nzm_check:{audio_mode}:live"
+        render_hash = f"{input_digest}:render:{backend}:{audio_mode}:live"
 
     render_resource = "cpu_worker" if backend == "cpu" else "gpu_heavy"
     return [
@@ -703,7 +716,7 @@ def _prepare_episode_project(
     # 4. Sinh part timeline, final.srt + full timeline và kiểm tra thật bằng nzm.exe check --json
     part_paths = incremental.write_part_timelines(proj)
     final_srt_path = incremental.write_final_srt(proj)
-    full_tl_dict = incremental.build_full_timeline(proj)
+    full_tl_dict = incremental.build_full_timeline(proj, audio_mode=audio_mode)
     full_tl_path = proj.project_dir / "timeline" / "full.json"
     _atomic_write_json(full_tl_path, full_tl_dict)
     srt_sync = incremental.verify_subtitles_sync(proj)
@@ -962,39 +975,70 @@ def run_batch_pipeline(
                     "_segments": prep["segments"],
                 })
 
-                existing = _find_resumable_job(queue, proj_dir) if resume else None
-                if existing is not None:
-                    jid = str(existing["id"])
-                    queue.resume_job(jid)
-                    ep_entry["resumed"] = True
-                    ep_entry["job_id"] = jid
-                    job_id_to_slug[jid] = slug
+                if not dry_run and not prep["qa_ok"]:
+                    ep_entry.pop("_segments", None)
+                    err_parts: list[str] = []
+                    v_res = prep.get("voice_synthesis") or {}
+                    if isinstance(v_res, dict) and v_res.get("ok") is False and v_res.get("error"):
+                        err_parts.append(str(v_res["error"]))
+                    chk_res = prep.get("nzm_check") or {}
+                    if not chk_res.get("ok"):
+                        err_parts.append(str(chk_res.get("error") or "nzm check thất bại"))
+                    if int((prep.get("continuity") or {}).get("errors", 0) or 0) > 0:
+                        err_parts.append("continuity_errors")
+                    if not (prep.get("subtitle_qa") or {}).get("ok"):
+                        err_parts.append("subtitle_qa_failed")
+                    if not (prep.get("srt_sync") or {}).get("ok"):
+                        err_parts.append("srt_sync_failed")
+                    ep_entry["ok"] = False
+                    ep_entry["job_status"] = "blocked_precheck"
+                    ep_entry["error"] = "; ".join(err_parts) or "Tiền kiểm QA thất bại; hủy render để tránh ghi đè MP4."
+                    safe_status = _check_vault_viec_status_allowed(vault_path, "chờ")
+                    try:
+                        ep_entry["vault_sync"] = sql2_bridge.sync_project_status_to_vault(
+                            ep_entry["project_dir"],
+                            vault_path,
+                            work_slug=slug,
+                            status=safe_status,
+                            summary_note=f"Pipeline blocked trước render: {ep_entry['error']}",
+                        )
+                    except Exception as exc:
+                        ep_entry["vault_sync"] = {"ok": False, "error": str(exc)}
                 else:
-                    steps = _build_episode_dag_steps(
-                        slug=slug,
-                        proj_dir=proj_dir,
-                        full_tl_path=Path(prep["full_timeline"]),
-                        backend=clean_backend,
-                        dry_run=dry_run,
-                        nzm_available=(nzm_exe_path is not None and nzm_exe_path.is_file()),
-                        input_digest=prep["input_digest"],
-                    )
-                    job = queue.submit(
-                        f"Sản xuất tập {slug}",
-                        steps,
-                        project_path=str(proj_dir),
-                        priority=3,
-                        meta={
-                            "episode": slug,
-                            "backend": clean_backend,
-                            "audio_mode": clean_audio_mode,
-                            "dry_run": dry_run,
-                            "vault_dir": str(vault_path),
-                        },
-                    )
-                    jid = str(job["id"])
-                    ep_entry["job_id"] = jid
-                    job_id_to_slug[jid] = slug
+                    existing = _find_resumable_job(queue, proj_dir) if resume else None
+                    if existing is not None:
+                        jid = str(existing["id"])
+                        queue.resume_job(jid)
+                        ep_entry["resumed"] = True
+                        ep_entry["job_id"] = jid
+                        job_id_to_slug[jid] = slug
+                    else:
+                        steps = _build_episode_dag_steps(
+                            slug=slug,
+                            proj_dir=proj_dir,
+                            full_tl_path=Path(prep["full_timeline"]),
+                            backend=clean_backend,
+                            dry_run=dry_run,
+                            nzm_available=(nzm_exe_path is not None and nzm_exe_path.is_file()),
+                            input_digest=prep["input_digest"],
+                            audio_mode=clean_audio_mode,
+                        )
+                        job = queue.submit(
+                            f"Sản xuất tập {slug}",
+                            steps,
+                            project_path=str(proj_dir),
+                            priority=3,
+                            meta={
+                                "episode": slug,
+                                "backend": clean_backend,
+                                "audio_mode": clean_audio_mode,
+                                "dry_run": dry_run,
+                                "vault_dir": str(vault_path),
+                            },
+                        )
+                        jid = str(job["id"])
+                        ep_entry["job_id"] = jid
+                        job_id_to_slug[jid] = slug
             except Exception as exc:
                 ep_entry["error"] = str(exc)
             results_by_slug[slug] = ep_entry
@@ -1215,7 +1259,7 @@ def _create_mock_vault(vault_dir: Path) -> Path:
     nv_dir = vault_dir / "du-lieu" / "nhan_vat"
     nv_dir.mkdir(parents=True, exist_ok=True)
     _atomic_write_json(nv_dir / "mai.json", {"ten": "Mai", "giong": "mai_anh", "vai_tro": "Nữ chính"})
-    _atomic_write_json(nv_dir / "nam.json", {"ten": "Nam", "giong": "minh_khoi", "vai_tro": "Nam chính"})
+    _atomic_write_json(nv_dir / "nam.json", {"ten": "Nam", "giong": "thien_minh", "vai_tro": "Nam chính"})
 
     td_dir = vault_dir / "du-lieu" / "tu_dien"
     td_dir.mkdir(parents=True, exist_ok=True)

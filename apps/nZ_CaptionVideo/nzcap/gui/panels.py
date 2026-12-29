@@ -310,9 +310,14 @@ class RecognizePanel(QWidget):
         for code, lab in (("vi", "Tiếng Việt"), ("en", "Tiếng Anh"), ("", "Tự nhận biết")):
             self.language.addItem(lab, code)
         self.model = QComboBox()
-        for m, lab in ((None, "Tự động (GPU: large-v3 · CPU: small)"), ("large-v3", "large-v3 — chính xác nhất"),
-                       ("large-v3-turbo", "large-v3-turbo — nhanh"), ("medium", "medium"),
-                       ("small", "small — nhẹ"), ("base", "base — rất nhẹ")):
+        for m, lab in ((None, "Tự động (mặc định: large-v3-turbo-q5 · dự phòng: small-q5)"),
+                       ("large-v3-turbo-q5", "large-v3-turbo-q5 — chính xác cao (mặc định)"),
+                       ("small-q5", "small-q5 — dự phòng nhẹ"),
+                       ("tiny-q5", "tiny-q5 — dự phòng siêu nhẹ"),
+                       ("large-v3", "large-v3 (legacy)"),
+                       ("medium", "medium (legacy)"),
+                       ("small", "small (legacy)"),
+                       ("base", "base (legacy)")):
             self.model.addItem(lab, m)
         self.device = QComboBox()
         for d, lab in (("auto", "Tự động"), ("cuda", "Card NVIDIA (GPU)"), ("cpu", "CPU")):
