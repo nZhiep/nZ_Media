@@ -716,5 +716,55 @@ class OutputPathTests(unittest.TestCase):
         self.assertEqual(resolve_output(v, str(tempfile.gettempdir())), Path(tempfile.gettempdir()) / "clip_vi.mp4")
 
 
+class PunctuationFilterTests(unittest.TestCase):
+    def test_asr_drops_punctuation_only_segments_and_words(self):
+        data = {
+            "duration": 20.0,
+            "segments": [
+                {"start": 0.0, "end": 1.0, "text": ",", "words": []},
+                {"start": 1.0, "end": 2.0, "text": "...", "words": []},
+                {
+                    "start": 2.0,
+                    "end": 12.0,
+                    "text": "你好,世界",
+                    "words": [
+                        {"start": 2.0, "end": 3.0, "text": "你好", "kind": "speech"},
+                        {"start": 5.0, "end": 6.0, "text": ",", "kind": "speech"},
+                        {"start": 9.0, "end": 10.0, "text": "世界", "kind": "speech"},
+                    ],
+                },
+            ],
+        }
+        segs = asr.segments_from_nzcap(data)
+        self.assertEqual([s.zh for s in segs], ["你好", "世界"])
+
+    def test_tts_skips_punctuation_and_guards_zero_byte_output(self):
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as d:
+            v = Path(d) / "clip.mp4"
+            v.write_bytes(b"")
+            p = Project(video=str(v), duration=5.0)
+            p.segments = [
+                Segment(1, 0.0, 1.0, zh=",", vi=","),
+                Segment(2, 1.0, 2.0, zh="你好", vi="Xin chào"),
+            ]
+            p.save()
+
+            def _fake_run(cmd, cwd, env_map, log=None, timeout_s=1800.0):
+                idx = cmd.index("--jobs")
+                jobs = __import__("json").loads(Path(cmd[idx + 1]).read_text(encoding="utf-8"))
+                self.assertEqual([j["id"] for j in jobs], [2])
+                Path(jobs[0]["out"]).write_bytes(b"")  # mô phỏng file rỗng 0 byte
+                return {"ok": True}
+
+            with mock.patch.object(tts, "_find_nzm_tts_runtime", return_value=(Path("py"), Path("tts_dml.py"))), \
+                 mock.patch.object(tts, "_run_tts_dml", side_effect=_fake_run):
+                n = tts.synthesize(p, voice="ngoc_huyen")
+            self.assertEqual(n, 1)
+            self.assertEqual(p.segments[1].audio, "")
+            self.assertFalse((p.dir / "tts" / "seg_0002.mp3").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

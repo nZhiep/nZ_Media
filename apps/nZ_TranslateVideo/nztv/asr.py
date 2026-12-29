@@ -7,11 +7,15 @@ import subprocess
 from pathlib import Path
 from typing import Callable, Optional
 
-from . import proc, env
+from . import proc, env, nzm_render
 from .project import Project, Segment
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 Log = Optional[Callable[[str], None]]
+
+
+def _has_speech_chars(text: str) -> bool:
+    return any(ch.isalnum() for ch in str(text or ""))
 
 
 def split_by_words(words: list[dict], max_gap: float = 1.2, max_chars: int = 18, max_dur: float = 7.0) -> list[tuple[float, float, str]]:
@@ -22,7 +26,7 @@ def split_by_words(words: list[dict], max_gap: float = 1.2, max_chars: int = 18,
     def flush():
         if cur:
             txt = "".join(str(w.get("text", "")) for w in cur).strip()
-            if txt:
+            if txt and _has_speech_chars(txt):
                 out.append((float(cur[0]["start"]), float(cur[-1]["end"]), txt))
             cur.clear()
 
@@ -42,12 +46,14 @@ def segments_from_nzcap(data: dict, min_len: float = 0.2) -> list[Segment]:
     out: list[Segment] = []
     for s in data.get("segments", []):
         text = str(s.get("text", "")).strip()
-        if not text or s.get("dropped") or s.get("kind") in ("music", "noise"):
+        if not text or not _has_speech_chars(text) or s.get("dropped") or s.get("kind") in ("music", "noise"):
             continue
         start, end = float(s.get("start", 0.0)), float(s.get("end", 0.0))
         words = [w for w in s.get("words", []) if w.get("kind", "speech") == "speech"]
         parts = split_by_words(words) if words and (end - start > 7.0 or len(text) > 24) else [(start, end, text)]
         for a, b, t in parts:
+            if not _has_speech_chars(t):
+                continue
             if b - a < min_len and len(parts) == 1:
                 continue
             b = max(b, a + 0.6)  # câu cực ngắn vẫn cần đủ thời gian hiển thị
@@ -77,7 +83,11 @@ def speech_quality(data: dict) -> dict:
 
 def transcribe(project: Project, language: str = "zh", model: str | None = None, device: str = "auto",
                force: bool = False, log: Log = None) -> list[Segment]:
-    py = env.require_python("faster_whisper")
+    want_asr = os.environ.get("NZ_CAPTION_ASR", "").strip().lower()
+    if want_asr != "legacy" and nzm_render.find_nzm() is not None:
+        py = env.shared_python() or env.require_python()
+    else:
+        py = env.require_python("faster_whisper")
     cap = env.require_partner("caption_video")
     out_json = project.path("asr.nzcap.json")
     cmd = [str(py), str(cap / "cli.py"), "transcribe", project.video, "--language", language,

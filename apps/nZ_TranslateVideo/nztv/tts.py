@@ -168,6 +168,10 @@ def _synthesize_nzm(project: Project, todo: list[Segment], jobs: list[dict], job
     _run_tts_dml(cmd, cwd=str(script.parent), env_map=env_map, log=log, timeout_s=timeout_s)
 
 
+def _has_speakable_text(text: str) -> bool:
+    return any(ch.isalnum() for ch in str(text or ""))
+
+
 def synthesize(project: Project, voice: str = "ngoc_huyen", tone: str = "goc", speed: float = 1.0,
                log: Log = None, only_ids: set[int] | None = None) -> int:
     """Đọc các câu có lời Việt (hoặc chỉ các id trong only_ids), rồi tính hệ số tăng tốc cho vừa khung."""
@@ -175,14 +179,17 @@ def synthesize(project: Project, voice: str = "ngoc_huyen", tone: str = "goc", s
     if backend == "auto":
         py_nzm, script_nzm = _find_nzm_tts_runtime()
         backend = "nzm" if (py_nzm is not None and script_nzm is not None) else "legacy"
-    speakable = [s for s in project.segments if not s.skip and s.vi]
+    speakable = [s for s in project.segments if not s.skip and _has_speakable_text(s.vi)]
     if not speakable:
         raise RuntimeError("Chưa có câu tiếng Việt nào để đọc (chạy `nztv translate` trước).")
     sig = f"{voice}|{tone}|{speed}"
     if only_ids is not None:
         todo = [s for s in speakable if s.id in only_ids]
     elif project.settings.get("tts_sig") == sig:  # cùng giọng: chỉ đọc câu mới/đã đổi lời
-        todo = [s for s in speakable if not (s.audio and (project.dir / s.audio).is_file())]
+        todo = [
+            s for s in speakable
+            if not (s.audio and (project.dir / s.audio).is_file() and (project.dir / s.audio).stat().st_size > 0)
+        ]
     else:
         todo = speakable
     if not todo:
@@ -208,8 +215,16 @@ def synthesize(project: Project, voice: str = "ngoc_huyen", tone: str = "goc", s
             raise RuntimeError("Tạo giọng đọc thất bại:\n" + "\n".join(tail))
     for s in todo:
         out = Path(next(j["out"] for j in jobs if j["id"] == s.id))
-        if not out.is_file():
-            raise RuntimeError(f"Thiếu file giọng đọc của câu #{s.id}")
+        if not out.is_file() or out.stat().st_size == 0:
+            try:
+                out.unlink(missing_ok=True)
+            except OSError:
+                pass
+            if log:
+                log(f"⚠ Bỏ qua giọng câu #{s.id} ({s.vi!r}): file âm thanh rỗng (0 byte).")
+            s.audio = ""
+            s.tts_dur = 0.0
+            continue
         s.audio = out.relative_to(project.dir).as_posix()
         s.tts_dur = round(media.audio_duration(out), 3)
     if only_ids is None:

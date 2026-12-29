@@ -439,7 +439,7 @@ def export_bilingual_srt(video: str) -> Path:
 
 def list_voices() -> list[tuple[str, str]]:
     """[(id, nhãn)] giọng của VN Speker."""
-    py = env.require_python("vieneu")
+    py = env.python_with("vieneu") or env.shared_python() or env.require_python()
     vi = env.require_partner("vi_tts")
     # Gộp giọng ở mọi thư mục dữ liệu của VN Speker (giọng tùy chỉnh/clone có thể nằm ngoài <vi_tts>/data)
     code = ("import sys,json,os;sys.path.insert(0,sys.argv[1]);import tts_engine as t\n"
