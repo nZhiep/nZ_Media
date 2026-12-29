@@ -21,6 +21,7 @@ import ctypes
 import hashlib
 import json
 import os
+import threading
 import time
 import unicodedata
 import uuid
@@ -69,6 +70,9 @@ DEFAULT_ARTIFACTS: dict[str, Any] = {
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _STILL_ACTIVE = 259
 _ERROR_ACCESS_DENIED = 5
+
+_ACTIVE_LOCK_TOKENS_LOCK = threading.Lock()
+_ACTIVE_LOCK_TOKENS: set[str] = set()
 
 
 def _now_iso() -> str:
@@ -151,13 +155,26 @@ def _read_lock_info(lock_path: Path) -> dict[str, Any] | None:
 
 def _atomic_write_json(target: Path, payload: dict[str, Any]) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(target.name + ".tmp")
+    tmp = target.with_name(f"{target.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
     data = json.dumps(payload, ensure_ascii=False, indent=2)
     with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(data)
         fh.flush()
         os.fsync(fh.fileno())
-    os.replace(tmp, target)
+    last_exc: PermissionError | None = None
+    for attempt in range(20):
+        try:
+            os.replace(tmp, target)
+            return
+        except PermissionError as exc:
+            last_exc = exc
+            time.sleep(0.015 * (attempt + 1 if attempt < 4 else 2))
+    try:
+        tmp.unlink(missing_ok=True)
+    except OSError:
+        pass
+    if last_exc is not None:
+        raise last_exc
 
 
 def _normalize_segment(seg: dict[str, Any]) -> dict[str, Any]:
@@ -318,6 +335,12 @@ class NzmProject:
         self.updated_at = _now_iso()
         payload = self.to_dict()
         _atomic_write_json(self.project_file, payload)
+        legacy_tmp = self.project_dir / f"{PROJECT_FILENAME}.tmp"
+        if legacy_tmp.is_file():
+            try:
+                legacy_tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
         if snapshot_history:
             ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
             hist_path = self.project_dir / "history" / f"project_{ts}.json"
@@ -340,37 +363,54 @@ class NzmProject:
 
         deadline = time.monotonic() + max(0.0, float(timeout_s))
         my_pid = os.getpid()
+        token = uuid.uuid4().hex
         acquired = False
         while True:
             try:
                 fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
                 try:
-                    info = {"pid": my_pid, "created_at": _now_iso()}
+                    info = {"pid": my_pid, "token": token, "created_at": _now_iso()}
                     os.write(fd, json.dumps(info, ensure_ascii=False).encode("utf-8"))
                 finally:
                     os.close(fd)
+                with _ACTIVE_LOCK_TOKENS_LOCK:
+                    _ACTIVE_LOCK_TOKENS.add(token)
                 acquired = True
                 break
-            except FileExistsError:
+            except (FileExistsError, PermissionError):
                 info = _read_lock_info(lock_path)
                 stale = False
                 holder_pid: int | None = None
+                holder_token = ""
                 if info is None:
                     # Khóa rỗng/hỏng: chờ ngắn tránh xóa nhầm khóa vừa tạo chưa kịp ghi xong.
                     try:
                         age_s = time.time() - lock_path.stat().st_mtime
                     except OSError:
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError(f"Không thể lấy khóa dự án {lock_path}")
+                        time.sleep(0.02)
                         continue
                     if age_s >= 0.5:
                         stale = True
                 else:
                     raw_pid = info.get("pid")
+                    holder_token = str(info.get("token") or "").strip()
                     try:
                         holder_pid = int(raw_pid) if raw_pid is not None else None
                     except (TypeError, ValueError):
                         holder_pid = None
                     if holder_pid is None or not _is_pid_alive(holder_pid):
                         stale = True
+                    elif holder_pid == my_pid and holder_token:
+                        with _ACTIVE_LOCK_TOKENS_LOCK:
+                            in_mem = holder_token in _ACTIVE_LOCK_TOKENS
+                        if not in_mem:
+                            try:
+                                if time.time() - lock_path.stat().st_mtime >= 0.05:
+                                    stale = True
+                            except OSError:
+                                pass
 
                 if stale:
                     try:
@@ -385,7 +425,7 @@ class NzmProject:
                     raise TimeoutError(
                         f"Không thể lấy khóa dự án {lock_path} (đang giữ bởi PID {holder_pid})"
                     )
-                time.sleep(0.05)
+                time.sleep(0.025)
 
         self._lock_depth = 1
         try:
@@ -393,12 +433,24 @@ class NzmProject:
         finally:
             self._lock_depth = 0
             if acquired:
-                try:
-                    info = _read_lock_info(lock_path)
-                    if info is None or int(info.get("pid", -1)) == my_pid:
+                with _ACTIVE_LOCK_TOKENS_LOCK:
+                    _ACTIVE_LOCK_TOKENS.discard(token)
+                for _attempt in range(40):
+                    try:
+                        info = _read_lock_info(lock_path)
+                        is_mine = (
+                            info is None
+                            or (info.get("token") and str(info.get("token")) == token)
+                            or (not info.get("token") and int(info.get("pid", -1)) == my_pid)
+                        )
+                        if not is_mine:
+                            break
                         lock_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
+                        break
+                    except PermissionError:
+                        time.sleep(0.015)
+                    except OSError:
+                        break
 
     # ── Tra cứu & đồ thị phụ thuộc bẩn (Dirty Dependency Graph) ───────────────
     def _find_segment(self, segment_id: str) -> dict[str, Any]:

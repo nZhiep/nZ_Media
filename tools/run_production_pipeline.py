@@ -35,7 +35,7 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 # Đảm bảo stdout/stderr UTF-8 trên Windows.
 for _stream in (sys.stdout, sys.stderr):
@@ -57,6 +57,7 @@ from nz_media_sdk import animation_studio, incremental, vietnamese_ai  # noqa: E
 from nz_media_sdk.project import NzmProject, compute_hash  # noqa: E402
 
 VALID_BACKENDS: tuple[str, ...] = ("auto", "cpu", "gpu")
+VALID_AUDIO_MODES: tuple[str, ...] = ("auto", "voiced", "silent")
 _ACTIVE_VIEC_STATES: frozenset[str] = frozenset({"cần làm", "đang làm"})
 _RESUMABLE_JOB_STATES: frozenset[str] = frozenset({"interrupted", "paused", "queued"})
 _INVALID_SLUG_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
@@ -91,6 +92,249 @@ def _validate_backend(backend: str) -> str:
             "(không tự động hạ `gpu` xuống `cpu`)."
         )
     return val
+
+
+def _validate_audio_mode(audio_mode: str) -> str:
+    val = str(audio_mode or "auto").strip().lower()
+    if val not in VALID_AUDIO_MODES:
+        raise ValueError(f"audio_mode không hợp lệ: {audio_mode!r}. Chỉ chấp nhận {VALID_AUDIO_MODES}.")
+    return val
+
+
+def _probe_media_streams(mp4_path: Path) -> dict[str, Any]:
+    """Kiểm tra luồng video/audio thực tế của MP4 bằng `ffprobe` hoặc `ffmpeg` (đóng sạch pipe)."""
+    import shutil
+
+    out: dict[str, Any] = {
+        "ok": False,
+        "has_video": False,
+        "has_audio": False,
+        "video_codec": "",
+        "audio_codec": "",
+        "width": 0,
+        "height": 0,
+        "fps": 0.0,
+        "duration_s": 0.0,
+        "audio_duration_s": 0.0,
+        "error": "",
+    }
+    if not mp4_path.is_file():
+        out["error"] = f"Không tìm thấy file: {mp4_path}"
+        return out
+
+    ffprobe = shutil.which("ffprobe")
+    if ffprobe:
+        proc = subprocess.Popen(
+            [
+                ffprobe,
+                "-v", "error",
+                "-show_entries", "stream=codec_type,codec_name,width,height,r_frame_rate,duration:format=duration",
+                "-of", "json",
+                str(mp4_path),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=_NO_WINDOW,
+        )
+        try:
+            stdout, stderr = proc.communicate(timeout=20.0)
+            rc = proc.returncode
+        finally:
+            for st in (proc.stdout, proc.stderr):
+                if st is not None:
+                    try:
+                        st.close()
+                    except Exception:
+                        pass
+        if rc == 0 and stdout.strip():
+            try:
+                parsed = json.loads(stdout)
+                fmt_dur = float(((parsed.get("format") or {}).get("duration")) or 0.0)
+                out["duration_s"] = round(fmt_dur, 3)
+                for s in (parsed.get("streams") or []):
+                    ctype = str(s.get("codec_type") or "")
+                    if ctype == "video" and not out["has_video"]:
+                        out["has_video"] = True
+                        out["video_codec"] = str(s.get("codec_name") or "")
+                        out["width"] = int(s.get("width") or 0)
+                        out["height"] = int(s.get("height") or 0)
+                        rfr = str(s.get("r_frame_rate") or "")
+                        if "/" in rfr:
+                            num, den = rfr.split("/", 1)
+                            if float(den or 0) > 0:
+                                out["fps"] = round(float(num) / float(den), 3)
+                        if not out["duration_s"] and s.get("duration"):
+                            out["duration_s"] = round(float(s["duration"]), 3)
+                    elif ctype == "audio" and not out["has_audio"]:
+                        out["has_audio"] = True
+                        out["audio_codec"] = str(s.get("codec_name") or "")
+                        out["audio_duration_s"] = round(float(s.get("duration") or fmt_dur or 0.0), 3)
+                out["ok"] = out["has_video"] and out["duration_s"] > 0.0
+                if not out["ok"]:
+                    out["error"] = "MP4 không có luồng video hợp lệ hoặc thời lượng = 0."
+                return out
+            except Exception as exc:
+                out["error"] = f"Lỗi phân tích ffprobe JSON: {exc}"
+
+    try:
+        import imageio_ffmpeg
+
+        ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        ffmpeg_exe = shutil.which("ffmpeg") or ""
+    if not ffmpeg_exe:
+        out["error"] = "Không tìm thấy ffprobe hoặc ffmpeg để kiểm tra luồng MP4."
+        return out
+
+    proc = subprocess.Popen(
+        [ffmpeg_exe, "-hide_banner", "-i", str(mp4_path)],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        creationflags=_NO_WINDOW,
+    )
+    try:
+        _, stderr = proc.communicate(timeout=20.0)
+    finally:
+        for st in (proc.stdout, proc.stderr):
+            if st is not None:
+                try:
+                    st.close()
+                except Exception:
+                    pass
+    txt = stderr or ""
+    m_dur = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", txt)
+    if m_dur:
+        dur = int(m_dur.group(1)) * 3600 + int(m_dur.group(2)) * 60 + float(m_dur.group(3))
+        out["duration_s"] = round(dur, 3)
+    m_v = re.search(r"Stream\s+#\d+:\d+.*?:\s*Video:\s*([a-zA-Z0-9_]+).*?,\s*(\d+)x(\d+).*?(\d+(?:\.\d+)?)\s*fps", txt)
+    if m_v:
+        out["has_video"] = True
+        out["video_codec"] = m_v.group(1)
+        out["width"] = int(m_v.group(2))
+        out["height"] = int(m_v.group(3))
+        out["fps"] = float(m_v.group(4))
+    m_a = re.search(r"Stream\s+#\d+:\d+.*?:\s*Audio:\s*([a-zA-Z0-9_]+)", txt)
+    if m_a:
+        out["has_audio"] = True
+        out["audio_codec"] = m_a.group(1)
+        out["audio_duration_s"] = out["duration_s"]
+    out["ok"] = out["has_video"] and out["duration_s"] > 0.0
+    if not out["ok"] and not out["error"]:
+        out["error"] = "Không đọc được luồng video hợp lệ từ MP4."
+    return out
+
+
+def _verify_live_output_mp4(
+    mp4_path: Path,
+    *,
+    audio_mode: str,
+    expected_segments: list[dict[str, Any]],
+    run_started_at: float,
+    render_step_status: str,
+) -> dict[str, Any]:
+    """Xác minh MP4 thật của lần chạy live (chữ ký container, luồng hình/tiếng, thời lượng)."""
+    warnings: list[str] = []
+    if not mp4_path.is_file():
+        return {"ok": False, "path": str(mp4_path), "error": f"Thiếu file MP4 đầu ra: {mp4_path}", "warnings": warnings}
+    st = mp4_path.stat()
+    if st.st_size <= 0:
+        return {"ok": False, "path": str(mp4_path), "error": f"File MP4 rỗng (0 byte): {mp4_path}", "warnings": warnings}
+    with open(mp4_path, "rb") as fh:
+        hdr = fh.read(64)
+    if b"ftyp" not in hdr:
+        return {"ok": False, "path": str(mp4_path), "error": f"MP4 thiếu header ftyp: {mp4_path}", "warnings": warnings}
+    if render_step_status != "skipped" and (st.st_mtime + 1.5) < run_started_at:
+        return {
+            "ok": False,
+            "path": str(mp4_path),
+            "error": "File MP4 cũ hơn thời điểm chạy live hiện tại.",
+            "warnings": warnings,
+        }
+
+    probe = _probe_media_streams(mp4_path)
+    if not probe.get("ok"):
+        return {
+            "ok": False,
+            "path": str(mp4_path),
+            "size_bytes": int(st.st_size),
+            "probe": probe,
+            "error": str(probe.get("error") or "MP4 không giải mã được."),
+            "warnings": warnings,
+        }
+
+    has_audio = bool(probe.get("has_audio"))
+    dur_s = float(probe.get("duration_s") or 0.0)
+    aud_dur_s = float(probe.get("audio_duration_s") or 0.0)
+    effective_mode = "voiced" if (audio_mode == "voiced" or (audio_mode == "auto" and has_audio)) else "silent"
+
+    if audio_mode == "voiced":
+        if not has_audio or aud_dur_s <= 0.0:
+            return {
+                "ok": False,
+                "path": str(mp4_path),
+                "size_bytes": int(st.st_size),
+                "audio_mode": audio_mode,
+                "effective_audio_mode": effective_mode,
+                "probe": probe,
+                "error": "Chế độ có lời (--audio-mode voiced) nhưng MP4 không có luồng âm thanh.",
+                "warnings": warnings,
+            }
+        max_delta = max(1.5, 0.35 * dur_s)
+        if abs(dur_s - aud_dur_s) > max_delta:
+            return {
+                "ok": False,
+                "path": str(mp4_path),
+                "size_bytes": int(st.st_size),
+                "audio_mode": audio_mode,
+                "effective_audio_mode": effective_mode,
+                "probe": probe,
+                "error": f"Lệch thời lượng hình ({dur_s:.2f}s) và tiếng ({aud_dur_s:.2f}s).",
+                "warnings": warnings,
+            }
+        for seg in expected_segments:
+            txt = str(seg.get("dst_text") or seg.get("src_text") or "").strip()
+            if not txt:
+                continue
+            if not str(seg.get("voice_file") or "").strip():
+                return {
+                    "ok": False,
+                    "path": str(mp4_path),
+                    "audio_mode": audio_mode,
+                    "probe": probe,
+                    "error": f"Segment {seg.get('id')} thiếu voice_file ở chế độ có lời.",
+                    "warnings": warnings,
+                }
+            if float(seg.get("end", 0.0)) > dur_s + 1.0:
+                return {
+                    "ok": False,
+                    "path": str(mp4_path),
+                    "audio_mode": audio_mode,
+                    "probe": probe,
+                    "error": f"Segment {seg.get('id')} vượt quá thời lượng video ({dur_s:.2f}s).",
+                    "warnings": warnings,
+                }
+    elif audio_mode == "auto" and not has_audio:
+        warnings.append(
+            "Xuất không có luồng âm thanh (chế độ hình/phụ đề); truyền --audio-mode voiced để tạo & kiểm tra giọng đọc hoặc --silent để xác nhận phim câm."
+        )
+
+    return {
+        "ok": True,
+        "path": str(mp4_path),
+        "size_bytes": int(st.st_size),
+        "audio_mode": audio_mode,
+        "effective_audio_mode": effective_mode,
+        "probe": probe,
+        "warnings": warnings,
+    }
 
 
 def _kill_proc_quiet(proc: subprocess.Popen[Any]) -> None:
@@ -262,54 +506,81 @@ def _build_episode_dag_steps(
     nzm_available: bool,
     input_digest: str,
 ) -> list[dict[str, Any]]:
-    """Tạo DAG 4 bước chuẩn: `prepare -> check -> render -> qa_gate`."""
+    """Tạo DAG 4 bước chuẩn: `prepare -> check -> render -> qa_gate` (tách riêng file dry-run và live)."""
+    if dry_run:
+        prepare_out = proj_dir / "cache" / "pipeline_prepare_dry.json"
+        check_out = proj_dir / "cache" / "pipeline_check_dry.json"
+        render_out = proj_dir / "renders" / "render_dry_receipt.json"
+        qa_out = proj_dir / "cache" / "qa_report_dry.json"
+        return [
+            {
+                "step_key": "prepare",
+                "title": f"Chuẩn bị dự án {slug} (dry-run)",
+                "depends_on": [],
+                "resource_class": "cpu_worker",
+                "input_hash": f"{input_digest}:prepare:dry",
+                "output_path": str(prepare_out),
+                "handler_kind": "noop",
+                "payload": {"episode": slug, "phase": "prepare", "dry_run": True},
+            },
+            {
+                "step_key": "check",
+                "title": f"Kiểm tra timeline {slug} (dry-run)",
+                "depends_on": ["prepare"],
+                "resource_class": "cpu_worker",
+                "input_hash": f"{input_digest}:check:dry",
+                "output_path": str(check_out),
+                "handler_kind": "noop",
+                "payload": {"mode": "dry_check", "timeline": str(full_tl_path)},
+            },
+            {
+                "step_key": "render",
+                "title": f"Dựng video {slug} (dry-run)",
+                "depends_on": ["check"],
+                "resource_class": "cpu_worker",
+                "input_hash": f"{input_digest}:render:{backend}:dry",
+                "output_path": str(render_out),
+                "handler_kind": "noop",
+                "payload": {
+                    "mode": "dry_run",
+                    "backend": backend,
+                    "timeline": str(full_tl_path),
+                    "receipt": str(render_out),
+                },
+            },
+            {
+                "step_key": "qa_gate",
+                "title": f"Cổng QA tiền xuất {slug} (dry-run)",
+                "depends_on": ["render"],
+                "resource_class": "cpu_worker",
+                "input_hash": f"{input_digest}:qa:dry",
+                "output_path": str(qa_out),
+                "handler_kind": "noop",
+                "payload": {"episode": slug, "phase": "qa_gate", "dry_run": True},
+            },
+        ]
+
     prepare_out = proj_dir / "cache" / "pipeline_prepare.json"
     check_out = proj_dir / "cache" / "pipeline_check.json"
-    render_out = (
-        proj_dir / "renders" / "render_dry_receipt.json"
-        if dry_run
-        else proj_dir / "renders" / "final.mp4"
-    )
-    qa_out = proj_dir / "cache" / "qa_report.json"
-
-    check_handler = "nzm_cmd" if (nzm_available and not dry_run) else "noop"
-    check_payload: dict[str, Any] = (
-        {"args": ["check", str(full_tl_path), "--json"]}
-        if check_handler == "nzm_cmd"
-        else {"mode": "dry_check", "timeline": str(full_tl_path)}
-    )
-
-    if dry_run:
-        render_handler = "noop"
-        render_resource = "cpu_worker"
-        render_payload: dict[str, Any] = {
-            "mode": "dry_run",
-            "backend": backend,
-            "timeline": str(full_tl_path),
-            "receipt": str(render_out),
-        }
+    qa_out = proj_dir / "cache" / "qa_report_live_gate.json"
+    if full_tl_path.is_file():
+        resolved_out, _ = incremental.resolve_timeline_output(full_tl_path)
+        render_out = resolved_out
+        check_hash = f"{incremental.compute_timeline_input_hash(full_tl_path, 'check')}:nzm_check:live"
+        render_hash = incremental.compute_timeline_input_hash(full_tl_path, backend)
     else:
-        render_handler = "nzm_cmd"
-        render_resource = "cpu_worker" if backend == "cpu" else "gpu_heavy"
-        if full_tl_path.is_file():
-            resolved_out, _ = incremental.resolve_timeline_output(full_tl_path)
-            render_out = resolved_out
-            render_hash = incremental.compute_timeline_input_hash(full_tl_path, backend)
-        else:
-            render_hash = f"{input_digest}:render:{backend}:live"
-        render_payload = {
-            "args": ["run", str(full_tl_path), "--backend", backend, "--json"],
-            "cwd": str(full_tl_path.parent),
-            "verify_output": True,
-        }
+        render_out = proj_dir / "renders" / "final.mp4"
+        check_hash = f"{input_digest}:nzm_check:live"
+        render_hash = f"{input_digest}:render:{backend}:live"
 
+    render_resource = "cpu_worker" if backend == "cpu" else "gpu_heavy"
     return [
         {
             "step_key": "prepare",
             "title": f"Chuẩn bị dự án {slug}",
             "depends_on": [],
             "resource_class": "cpu_worker",
-            "input_hash": f"{input_digest}:prepare",
+            "input_hash": f"{input_digest}:prepare:live",
             "output_path": str(prepare_out),
             "handler_kind": "noop",
             "payload": {"episode": slug, "phase": "prepare"},
@@ -319,32 +590,61 @@ def _build_episode_dag_steps(
             "title": f"Kiểm tra timeline {slug}",
             "depends_on": ["prepare"],
             "resource_class": "cpu_worker",
-            "input_hash": f"{input_digest}:check",
+            "max_retries": 0,
+            "input_hash": check_hash,
             "output_path": str(check_out),
-            "handler_kind": check_handler,
-            "payload": check_payload,
+            "handler_kind": "nzm_check" if nzm_available else "noop",
+            "payload": (
+                {"timeline": str(full_tl_path), "cwd": str(full_tl_path.parent)}
+                if nzm_available
+                else {"mode": "no_nzm", "timeline": str(full_tl_path)}
+            ),
         },
         {
             "step_key": "render",
-            "title": f"Dựng video {slug}" + (" (dry-run)" if dry_run else f" ({backend})"),
+            "title": f"Dựng video {slug} ({backend})",
             "depends_on": ["check"],
             "resource_class": render_resource,
-            "input_hash": (f"{input_digest}:render:{backend}:dry" if dry_run else render_hash),
+            "input_hash": render_hash,
             "output_path": str(render_out),
-            "handler_kind": render_handler,
-            "payload": render_payload,
+            "handler_kind": "nzm_cmd",
+            "payload": {
+                "args": ["run", str(full_tl_path), "--backend", backend, "--json"],
+                "cwd": str(full_tl_path.parent),
+                "verify_output": True,
+            },
         },
         {
             "step_key": "qa_gate",
             "title": f"Cổng QA tiền xuất {slug}",
             "depends_on": ["render"],
             "resource_class": "cpu_worker",
-            "input_hash": f"{input_digest}:qa",
+            "input_hash": f"{input_digest}:qa:live",
             "output_path": str(qa_out),
             "handler_kind": "noop",
             "payload": {"episode": slug, "phase": "qa_gate"},
         },
     ]
+
+
+def _synthesize_project_voices(
+    proj_dir: Path,
+    *,
+    voice_synth_fn: Callable[[dict[str, Any], Path], Any] | None = None,
+) -> dict[str, Any]:
+    """Tổng hợp giọng đọc cho các segment bẩn và ghép thành `assets/audio/vocals_mix.wav`."""
+    vitts_dir = REPO_ROOT / "apps" / "nZ_vi_tts"
+    if str(vitts_dir) not in sys.path:
+        sys.path.insert(0, str(vitts_dir))
+    import nzm_project_bridge as vitts_bridge  # type: ignore
+
+    synth_res = vitts_bridge.synthesize_dirty_segments(proj_dir, synth_fn=voice_synth_fn)
+    proj = NzmProject.open(proj_dir)
+    mixed = incremental.mix_segment_voices_to_wav(proj)
+    return {
+        "synthesized": synth_res,
+        "vocals_wav": str(mixed) if mixed is not None else "",
+    }
 
 
 def _prepare_episode_project(
@@ -355,8 +655,10 @@ def _prepare_episode_project(
     nzm_exe_path: Path | None,
     backend: str,
     dry_run: bool,
+    audio_mode: str = "auto",
+    voice_synth_fn: Callable[[dict[str, Any], Path], Any] | None = None,
 ) -> dict[str, Any]:
-    """Chạy bước 1–5 cho một tập: import vault, hotwords/pronunciation, camera, timeline check, QA."""
+    """Chạy bước 1–5 cho một tập: import vault, hotwords/pronunciation, voice (nếu voiced), camera, timeline check, QA."""
     import_res = sql2_bridge.import_vault_to_project(
         vault_path,
         proj_dir,
@@ -383,17 +685,29 @@ def _prepare_episode_project(
     with proj.lock():
         proj.metadata["asr_hotwords"] = hotwords
         proj.metadata["pipeline_backend"] = backend
+        proj.metadata["audio_mode"] = audio_mode
         proj.save()
+
+    voice_res: dict[str, Any] = {"skipped": True, "reason": f"audio_mode={audio_mode},dry_run={dry_run}"}
+    if not dry_run and audio_mode == "voiced":
+        try:
+            voice_res = _synthesize_project_voices(proj_dir, voice_synth_fn=voice_synth_fn)
+        except Exception as exc:
+            voice_res = {"ok": False, "error": str(exc)}
+        proj = NzmProject.open(proj_dir)
 
     # 3. Camera Director & Continuity Check
     cam_res = animation_studio.apply_camera_direction_to_project(proj)
     continuity_res = animation_studio.check_continuity(proj)
 
-    # 4. Sinh part timeline + full timeline và kiểm tra thật bằng nzm.exe check --json
+    # 4. Sinh part timeline, final.srt + full timeline và kiểm tra thật bằng nzm.exe check --json
     part_paths = incremental.write_part_timelines(proj)
+    final_srt_path = incremental.write_final_srt(proj)
     full_tl_dict = incremental.build_full_timeline(proj)
     full_tl_path = proj.project_dir / "timeline" / "full.json"
     _atomic_write_json(full_tl_path, full_tl_dict)
+    srt_sync = incremental.verify_subtitles_sync(proj)
+    rebuild_plan = srt_sync.get("rebuild_plan") or incremental.plan_incremental_rebuild(proj)
     nzm_check = _run_nzm_check(nzm_exe_path, full_tl_path)
 
     # 5. Pre-Export QA
@@ -405,17 +719,35 @@ def _prepare_episode_project(
     res_snap = resources.GOVERNOR.snapshot(force_gpu=False)
 
     continuity_errors = int(continuity_res.get("errors", 0) or 0)
-    qa_ok = bool(nzm_check.get("ok")) and bool(sub_qa.get("ok")) and (continuity_errors == 0)
+    voice_ok = not (not dry_run and audio_mode == "voiced" and voice_res.get("ok") is False)
+    qa_ok = (
+        bool(nzm_check.get("ok"))
+        and bool(sub_qa.get("ok"))
+        and bool(srt_sync.get("ok"))
+        and (continuity_errors == 0)
+        and voice_ok
+    )
 
     qa_report_path = proj.project_dir / "cache" / "qa_report.json"
     qa_payload: dict[str, Any] = {
         "generated_at": _now_iso(),
         "episode": slug,
         "backend": backend,
+        "audio_mode": audio_mode,
         "dry_run": dry_run,
         "qa_ok": qa_ok,
         "nzm_check": nzm_check,
         "subtitle_qa": sub_qa,
+        "srt_sync": srt_sync,
+        "rebuild_plan": rebuild_plan,
+        "script_sync": {
+            "source_script_hash": import_res.get("source_script_hash", ""),
+            "script_changed": bool(import_res.get("script_changed")),
+            "updated_segments": list(import_res.get("updated_segments") or []),
+            "conflicts": list(import_res.get("conflicts") or []),
+            "has_conflicts": bool(import_res.get("has_conflicts")),
+        },
+        "voice_synthesis": voice_res,
         "continuity": continuity_res,
         "resources": {
             "health": res_snap.get("health"),
@@ -431,21 +763,23 @@ def _prepare_episode_project(
     }
     _atomic_write_json(qa_report_path, qa_payload)
 
-    prepare_receipt_path = proj.project_dir / "cache" / "pipeline_prepare.json"
-    if not prepare_receipt_path.is_file():
-        _atomic_write_json(
-            prepare_receipt_path,
-            {
-                "episode": slug,
-                "prepared_at": _now_iso(),
-                "import": import_res,
-                "hotwords": hotwords,
-                "pronunciations_count": len(voice_lib.get_pronunciations()),
-                "camera_updated_scenes": list(cam_res.get("updated_scenes") or []),
-                "part_timelines": [str(p) for p in part_paths],
-                "full_timeline": str(full_tl_path),
-            },
-        )
+    prepare_name = "pipeline_prepare_dry.json" if dry_run else "pipeline_prepare.json"
+    prepare_receipt_path = proj.project_dir / "cache" / prepare_name
+    _atomic_write_json(
+        prepare_receipt_path,
+        {
+            "episode": slug,
+            "dry_run": dry_run,
+            "prepared_at": _now_iso(),
+            "import": import_res,
+            "hotwords": hotwords,
+            "pronunciations_count": len(voice_lib.get_pronunciations()),
+            "camera_updated_scenes": list(cam_res.get("updated_scenes") or []),
+            "part_timelines": [str(p) for p in part_paths],
+            "final_srt": str(final_srt_path) if final_srt_path is not None else "",
+            "full_timeline": str(full_tl_path),
+        },
+    )
 
     with proj.lock():
         proj.artifacts["qa_report"] = str(qa_report_path.relative_to(proj.project_dir)).replace("\\", "/")
@@ -457,6 +791,8 @@ def _prepare_episode_project(
         "glossary": proj.glossary,
         "hotwords": hotwords,
         "camera": cam_res.get("updated_scenes") or [],
+        "vocals_wav": proj.artifacts.get("vocals_wav", ""),
+        "audio_mode": audio_mode,
     })[:16]
 
     return {
@@ -468,13 +804,19 @@ def _prepare_episode_project(
         "camera_updated_scenes": list(cam_res.get("updated_scenes") or []),
         "continuity": continuity_res,
         "part_timelines": [str(p) for p in part_paths],
+        "final_srt": str(final_srt_path) if final_srt_path is not None else "",
         "full_timeline": str(full_tl_path),
         "nzm_check": nzm_check,
         "subtitle_qa": sub_qa,
+        "srt_sync": srt_sync,
+        "rebuild_plan": rebuild_plan,
+        "script_sync": qa_payload["script_sync"],
+        "voice_synthesis": voice_res,
         "qa_ok": qa_ok,
         "qa_report_path": str(qa_report_path),
         "resource_snapshot": qa_payload["resources"],
         "input_digest": digest,
+        "segments": list(proj.segments),
     }
 
 
@@ -511,10 +853,15 @@ def run_batch_pipeline(
     out_report: str | Path | None = None,
     nzm_exe: str | Path | None = None,
     timeout_s: float = 1800.0,
+    audio_mode: str = "auto",
+    allow_empty: bool = False,
+    voice_synth_fn: Callable[[dict[str, Any], Path], Any] | None = None,
 ) -> dict[str, Any]:
     """Điều phối sản xuất hàng loạt đầu-cuối cho danh sách tập từ kho `nZ SQL 2`."""
     t0 = time.monotonic()
+    run_started_wall = time.time()
     clean_backend = _validate_backend(backend)
+    clean_audio_mode = _validate_audio_mode(audio_mode)
     vault_path = Path(vault_dir).resolve()
     out_root_path = Path(out_root).resolve()
     out_root_path.mkdir(parents=True, exist_ok=True)
@@ -533,8 +880,33 @@ def run_batch_pipeline(
                 episode_list.append(ep)
                 seen_ep.add(ep)
 
+    if not episode_list:
+        msg = "Không có tập nào được chọn để sản xuất (không có việc ở trạng thái 'cần làm' hoặc 'đang làm')."
+        empty_report: dict[str, Any] = {
+            "ok": bool(allow_empty),
+            "status": "no_episodes",
+            "empty_selection": True,
+            "selected_count": 0,
+            "message": msg,
+            "warnings": [msg],
+            "backend": clean_backend,
+            "audio_mode": clean_audio_mode,
+            "dry_run": bool(dry_run),
+            "resume": bool(resume),
+            "episodes": [],
+            "completed": [],
+            "failed": [],
+            "queue_summary": {},
+            "elapsed_s": round(max(0.0, time.monotonic() - t0), 3),
+            "results": [],
+        }
+        if out_report is not None:
+            _atomic_write_json(Path(out_report).resolve(), empty_report)
+        return empty_report
+
     results_by_slug: dict[str, dict[str, Any]] = {}
     job_id_to_slug: dict[str, str] = {}
+    batch_warnings: list[str] = []
 
     gov = resources.ResourceGovernor(register_defaults=False)
     queue = ProductionQueue(
@@ -566,6 +938,8 @@ def run_batch_pipeline(
                     nzm_exe_path=nzm_exe_path,
                     backend=clean_backend,
                     dry_run=dry_run,
+                    audio_mode=clean_audio_mode,
+                    voice_synth_fn=voice_synth_fn,
                 )
                 ep_entry.update({
                     "import": prep["import"],
@@ -574,12 +948,18 @@ def run_batch_pipeline(
                     "camera_updated_scenes": prep["camera_updated_scenes"],
                     "continuity": prep["continuity"],
                     "part_timelines": prep["part_timelines"],
+                    "final_srt": prep["final_srt"],
                     "full_timeline": prep["full_timeline"],
                     "nzm_check": prep["nzm_check"],
                     "subtitle_qa": prep["subtitle_qa"],
+                    "srt_sync": prep["srt_sync"],
+                    "rebuild_plan": prep["rebuild_plan"],
+                    "script_sync": prep["script_sync"],
+                    "voice_synthesis": prep["voice_synthesis"],
                     "qa_ok": prep["qa_ok"],
                     "qa_report_path": prep["qa_report_path"],
                     "resource_snapshot": prep["resource_snapshot"],
+                    "_segments": prep["segments"],
                 })
 
                 existing = _find_resumable_job(queue, proj_dir) if resume else None
@@ -607,6 +987,7 @@ def run_batch_pipeline(
                         meta={
                             "episode": slug,
                             "backend": clean_backend,
+                            "audio_mode": clean_audio_mode,
                             "dry_run": dry_run,
                             "vault_dir": str(vault_path),
                         },
@@ -624,6 +1005,7 @@ def run_batch_pipeline(
             for jid, slug in job_id_to_slug.items():
                 job_detail = finished_jobs.get(jid) or {}
                 ep_entry = results_by_slug[slug]
+                segs_for_ver = ep_entry.pop("_segments", [])
                 jstatus = str(job_detail.get("status") or "error")
                 ep_entry["job_status"] = jstatus
                 ep_entry["job"] = {
@@ -646,36 +1028,76 @@ def run_batch_pipeline(
                 }
                 job_done = jstatus == "done"
                 qa_ok = bool(ep_entry.get("qa_ok"))
-                ep_entry["ok"] = job_done and qa_ok
 
-                # Ghi placeholder receipt khi dry_run nếu bước render là noop
-                if dry_run and job_done:
+                if dry_run:
+                    ep_entry["ok"] = job_done and qa_ok
                     receipt = Path(ep_entry["project_dir"]) / "renders" / "render_dry_receipt.json"
-                    if receipt.is_file():
-                        try:
-                            existing_txt = receipt.read_text(encoding="utf-8").strip()
-                        except OSError:
-                            existing_txt = ""
-                        if existing_txt == "ok":
-                            _atomic_write_json(
-                                receipt,
-                                {
-                                    "dry_run": True,
-                                    "episode": slug,
-                                    "backend": clean_backend,
-                                    "completed_at": _now_iso(),
-                                    "job_id": jid,
-                                },
-                            )
+                    dry_doc = {
+                        "dry_run": True,
+                        "episode": slug,
+                        "backend": clean_backend,
+                        "audio_mode": clean_audio_mode,
+                        "completed_at": _now_iso(),
+                        "job_id": jid,
+                        "qa_ok": qa_ok,
+                    }
+                    if job_done:
+                        _atomic_write_json(receipt, dry_doc)
+                        _atomic_write_json(
+                            Path(ep_entry["project_dir"]) / "cache" / "dry_run_receipt.json",
+                            dry_doc,
+                        )
+                    # Dry-run TUYỆT ĐỐI không đổi trang_thai nguồn trong nZ SQL 2!
+                    ep_entry["vault_sync"] = {
+                        "skipped": True,
+                        "reason": "dry_run_no_vault_mutation",
+                    }
+                    continue
 
-                # 8. Đồng bộ ngược về nZ SQL 2 (strict luat.json enum)
-                target_status = "xong" if (job_done and qa_ok) else "chờ"
+                # Live mode: xác minh MP4 đầu ra thật thuộc lần chạy này
+                render_step = next(
+                    (st for st in (job_detail.get("steps") or []) if st.get("step_key") == "render"),
+                    None,
+                )
+                media_ver: dict[str, Any] = {"ok": False, "error": "Chưa hoàn tất bước render."}
+                if job_done and render_step is not None and render_step.get("output_path"):
+                    mp4_out = Path(str(render_step["output_path"]))
+                    media_ver = _verify_live_output_mp4(
+                        mp4_out,
+                        audio_mode=clean_audio_mode,
+                        expected_segments=segs_for_ver,
+                        run_started_at=run_started_wall,
+                        render_step_status=str(render_step.get("status") or ""),
+                    )
+                    if media_ver.get("ok"):
+                        try:
+                            proj_obj = NzmProject.open(ep_entry["project_dir"])
+                            with proj_obj.lock():
+                                try:
+                                    rel_mp4 = mp4_out.resolve().relative_to(proj_obj.project_dir.resolve()).as_posix()
+                                except ValueError:
+                                    rel_mp4 = str(mp4_out)
+                                proj_obj.artifacts["final_mp4"] = rel_mp4
+                                proj_obj.mark_step_clean("final_mp4")
+                                proj_obj.save()
+                        except Exception as exc:
+                            media_ver = {"ok": False, "path": str(mp4_out), "error": f"Không lưu được final_mp4 vào project.json: {exc}"}
+                ep_entry["media_verification"] = media_ver
+                for w in (media_ver.get("warnings") or []):
+                    batch_warnings.append(f"[{slug}] {w}")
+
+                ep_entry["ok"] = bool(job_done and qa_ok and media_ver.get("ok"))
+
+                # 8. Đồng bộ ngược về nZ SQL 2 (CHỈ ghi `xong` khi live MP4 đã xác minh thật!)
+                target_status = "xong" if ep_entry["ok"] else "chờ"
                 safe_status = _check_vault_viec_status_allowed(vault_path, target_status)
                 note_parts = [
-                    f"Pipeline {'dry-run' if dry_run else 'live'}",
+                    "Pipeline live",
                     f"backend={clean_backend}",
+                    f"audio={media_ver.get('effective_audio_mode', clean_audio_mode)}",
                     f"job={jstatus}",
                     f"qa={'OK' if qa_ok else 'WARN'}",
+                    f"mp4={'OK' if media_ver.get('ok') else 'FAIL'}",
                 ]
                 if ep_entry.get("resumed"):
                     note_parts.append("resumed=true")
@@ -689,6 +1111,8 @@ def run_batch_pipeline(
                         note_parts.append(f"sub_issues={sub.get('issue_count', 0)}")
                     if int(cont.get("errors", 0) or 0) > 0:
                         note_parts.append(f"cont_errors={cont.get('errors', 0)}")
+                if not media_ver.get("ok") and media_ver.get("error"):
+                    note_parts.append(f"mp4_err={media_ver['error']}")
                 try:
                     sync_res = sql2_bridge.sync_project_status_to_vault(
                         ep_entry["project_dir"],
@@ -707,16 +1131,23 @@ def run_batch_pipeline(
         queue.stop(timeout_s=5.0)
 
     ordered_results = [results_by_slug[slug] for slug in episode_list]
+    for r in ordered_results:
+        r.pop("_segments", None)
     completed = [r["episode"] for r in ordered_results if r.get("ok")]
     failed = [r["episode"] for r in ordered_results if not r.get("ok")]
     report: dict[str, Any] = {
         "ok": len(failed) == 0,
+        "status": "completed" if len(failed) == 0 else "failed",
+        "empty_selection": False,
+        "selected_count": len(episode_list),
         "backend": clean_backend,
+        "audio_mode": clean_audio_mode,
         "dry_run": bool(dry_run),
         "resume": bool(resume),
         "episodes": episode_list,
         "completed": completed,
         "failed": failed,
+        "warnings": batch_warnings,
         "queue_summary": queue_summary,
         "elapsed_s": round(max(0.0, time.monotonic() - t0), 3),
         "results": ordered_results,
@@ -938,7 +1369,10 @@ def _build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--out-root", default="", help="Thư mục đích chứa các gói *.nzmproject/")
     ap.add_argument("--queue-db", default="", help="Đường dẫn SQLite WAL của ProductionQueue")
     ap.add_argument("--backend", default="auto", help="Backend dựng hình: auto | cpu | gpu (không tự hạ gpu)")
-    ap.add_argument("--dry-run", action="store_true", help="Chạy mô phỏng bước render bằng noop, không mã hóa MP4")
+    ap.add_argument("--audio-mode", default="auto", choices=VALID_AUDIO_MODES, help="Chế độ âm thanh: auto | voiced | silent")
+    ap.add_argument("--silent", action="store_true", help="Xác nhận xuất phim câm (tương đương --audio-mode silent)")
+    ap.add_argument("--allow-empty", action="store_true", help="Cho phép kết thúc ok=true khi không có tập nào được chọn")
+    ap.add_argument("--dry-run", action="store_true", help="Chạy mô phỏng bước render bằng noop, không mã hóa MP4 và không đổi kho nguồn")
     ap.add_argument("--resume", action="store_true", help="Tiếp tục job interrupted/paused/queued thay vì tạo trùng")
     ap.add_argument("--out-report", default="", help="Ghi báo cáo JSON tổng kết ra đường dẫn chỉ định")
     ap.add_argument("--nzm-exe", default="", help="Đường dẫn tùy chọn tới nzm.exe")
@@ -962,6 +1396,7 @@ def main(argv: list[str] | None = None) -> int:
         episodes = [s.strip() for s in str(args.episodes).split(",") if s.strip()]
 
     try:
+        effective_audio_mode = "silent" if args.silent else args.audio_mode
         report = run_batch_pipeline(
             vault_dir=args.vault,
             out_root=args.out_root,
@@ -973,6 +1408,8 @@ def main(argv: list[str] | None = None) -> int:
             out_report=(args.out_report or None),
             nzm_exe=(args.nzm_exe or None),
             timeout_s=float(args.timeout),
+            audio_mode=effective_audio_mode,
+            allow_empty=bool(args.allow_empty),
         )
     except ValueError as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)

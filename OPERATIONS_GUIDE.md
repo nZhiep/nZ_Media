@@ -98,13 +98,17 @@ D:\nZ_Media\.venv\Scripts\python.exe D:\nZ_Media\tools\run_production_pipeline.p
 | `--out-root <dir>` | Thư mục chứa các gói `*.nzmproject/` đầu ra. |
 | `--queue-db <path>` | File SQLite WAL của `ProductionQueue` (mặc định `<out-root>/queue.sqlite`). |
 | `--backend auto\|cpu\|gpu` | Chế độ dựng hình; kiểm tra chặt, **không** tự hạ `gpu` xuống `cpu`. |
-| `--dry-run` | Thay bước `render` bằng `noop`, tạo biên nhận `render_dry_receipt.json`. |
+| `--audio-mode auto\|voiced\|silent` | Chế độ âm thanh: `voiced` tự tổng hợp giọng & kiểm tra luồng audio + khớp thoại; `silent` xác nhận phim câm. |
+| `--silent` | Viết tắt cho `--audio-mode silent`. |
+| `--allow-empty` | Trả `ok=true` thay vì lỗi khi không có tập nào ở trạng thái `cần làm` / `đang làm`. |
+| `--dry-run` | Thay bước `render` bằng `noop`, tách biên nhận riêng và **không** làm đổi trạng thái kho `nZ SQL 2`. |
 | `--resume` | Tìm job `interrupted \| paused \| queued` cùng `project_path` và gọi `resume_job()`. |
 | `--out-report <path>` | Ghi báo cáo JSON tổng kết theo kiểu nguyên tử (`.tmp` → `os.replace`). |
 | `--self-test` | Chạy kiểm thử tự chứa 2 tập + mô phỏng khôi phục sự cố trong thư mục tạm. |
 
 ### Luồng DAG 4 bước mỗi tập
-`prepare` (`cpu_worker`) → `check` (`cpu_worker`, `nzm.exe check --json`) → `render` (`gpu_heavy` nếu `auto|gpu`, `cpu_worker` nếu `cpu`; hoặc `noop` khi `--dry-run`) → `qa_gate` (`cpu_worker`).
+- **Chạy thật (live):** `prepare` (`cpu_worker`) → `check` (`cpu_worker`, handler `nzm_check`, `max_retries=0`, ghi `cache/pipeline_check.json`) → `render` (`gpu_heavy` nếu `auto|gpu`, `cpu_worker` nếu `cpu`, xác minh MP4 giải mã được + luồng âm thanh theo `--audio-mode`) → `qa_gate` (`cpu_worker`).
+- **Chạy thử (`--dry-run`):** dùng file biên nhận riêng (`*_dry.json`, `render_dry_receipt.json`) và giữ nguyên trạng thái kho `nZ SQL 2`.
 
 ---
 

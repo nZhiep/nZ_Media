@@ -22,7 +22,7 @@ _SHARED_CODE = Path(__file__).resolve().parents[2] / "shared_code"
 if str(_SHARED_CODE) not in sys.path:
     sys.path.insert(0, str(_SHARED_CODE))
 
-from nz_media_sdk.project import NzmProject  # noqa: E402
+from nz_media_sdk.project import NzmProject, compute_hash  # noqa: E402
 
 _INVALID_NAME_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
 _DIALOGUE_LINE_RE = re.compile(r"^\s*([^:\n]{1,48})\s*:\s*(.+?)\s*$")
@@ -258,6 +258,10 @@ def import_vault_to_project(
     imported_glossary = 0
     imported_segments = 0
     script_file = ""
+    source_script_hash = ""
+    script_changed = False
+    updated_segments: list[str] = []
+    conflicts: list[dict[str, Any]] = []
     rules_collected: list[dict[str, Any]] = []
 
     with proj.lock():
@@ -334,12 +338,33 @@ def import_vault_to_project(
                 )
             _, slug, fields, body = found_record
             proj.ensure_layout()
+            script_text = body or str(fields.get("ten") or "")
             sf = proj.project_dir / "script" / f"{_safe_slug(slug)}.md"
             _atomic_write_text(sf, (body or str(fields.get("ten") or slug)) + "\n")
             script_file = f"script/{sf.name}"
             proj.metadata["episode_slug"] = slug
+
+            source_script_hash = compute_hash(script_text)
+            parsed_segs = _parse_script_to_segments(script_text)
+            prev_source = proj.metadata.get("source_script") if isinstance(proj.metadata.get("source_script"), dict) else {}
+            prev_hash = str(prev_source.get("hash") or "")
+            prev_ver = int(prev_source.get("version") or 0)
+            prev_segs = prev_source.get("segments") if isinstance(prev_source.get("segments"), dict) else {}
+            manual_edits = proj.metadata.get("manual_edits") if isinstance(proj.metadata.get("manual_edits"), dict) else {}
+
+            script_changed = bool(prev_hash and prev_hash != source_script_hash)
+
+            def _snapshot_segs(seg_list: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
+                return {
+                    str(s["id"]): {
+                        "speaker": str(s.get("speaker") or ""),
+                        "src_text": str(s.get("src_text") or ""),
+                        "dst_text": str(s.get("dst_text") or ""),
+                    }
+                    for s in seg_list
+                }
+
             if not proj.segments:
-                parsed_segs = _parse_script_to_segments(body or str(fields.get("ten") or ""))
                 if parsed_segs:
                     proj.segments = parsed_segs
                     proj.scenes = [{
@@ -350,6 +375,134 @@ def import_vault_to_project(
                         "hashes": {},
                     }]
                     imported_segments = len(parsed_segs)
+                proj.metadata["source_script"] = {
+                    "slug": slug,
+                    "hash": source_script_hash,
+                    "version": max(1, prev_ver + 1 if script_changed else (prev_ver or 1)),
+                    "imported_at": _now_iso(),
+                    "segments": _snapshot_segs(parsed_segs),
+                    "conflicts": [],
+                }
+            else:
+                existing_map: dict[str, dict[str, Any]] = {str(s["id"]): s for s in proj.segments}
+                incoming_ids: set[str] = set()
+                if not proj.scenes:
+                    proj.scenes = [{
+                        "id": "scene_0",
+                        "segment_ids": [str(s["id"]) for s in proj.segments],
+                        "part_timeline": {},
+                        "render_part_path": "",
+                        "hashes": {},
+                    }]
+                default_scene = proj.scenes[0]
+
+                def _is_manual_edited(sid: str, cur: dict[str, Any]) -> bool:
+                    if sid in manual_edits:
+                        return True
+                    prev_s = prev_segs.get(sid)
+                    if not isinstance(prev_s, dict):
+                        return False
+                    return (
+                        str(cur.get("dst_text") or "") != str(prev_s.get("dst_text") or "")
+                        or str(cur.get("src_text") or "") != str(prev_s.get("src_text") or "")
+                        or str(cur.get("speaker") or "") != str(prev_s.get("speaker") or "")
+                    )
+
+                for inc in parsed_segs:
+                    sid = str(inc["id"])
+                    incoming_ids.add(sid)
+                    cur = existing_map.get(sid)
+                    if cur is None:
+                        inc_copy = dict(inc)
+                        inc_copy["scene_id"] = str(default_scene["id"])
+                        proj.segments.append(inc_copy)
+                        existing_map[sid] = inc_copy
+                        default_scene.setdefault("segment_ids", []).append(sid)
+                        default_scene.setdefault("hashes", {})["render_part"] = ""
+                        proj.artifacts.setdefault("hashes", {})["final_mp4"] = ""
+                        updated_segments.append(sid)
+                        imported_segments += 1
+                        continue
+
+                    text_differs = (
+                        str(inc.get("src_text") or "") != str(cur.get("src_text") or "")
+                        or str(inc.get("dst_text") or "") != str(cur.get("dst_text") or "")
+                    )
+                    speaker_differs = str(inc.get("speaker") or "") != str(cur.get("speaker") or "")
+                    if not (text_differs or speaker_differs):
+                        continue
+
+                    if _is_manual_edited(sid, cur):
+                        conflicts.append({
+                            "segment_id": sid,
+                            "reason": "manual_edit_preserved",
+                            "current_speaker": str(cur.get("speaker") or ""),
+                            "incoming_speaker": str(inc.get("speaker") or ""),
+                            "current_src_text": str(cur.get("src_text") or ""),
+                            "incoming_src_text": str(inc.get("src_text") or ""),
+                            "current_dst_text": str(cur.get("dst_text") or ""),
+                            "incoming_dst_text": str(inc.get("dst_text") or ""),
+                        })
+                        continue
+
+                    if text_differs:
+                        proj.update_segment_text(
+                            sid,
+                            src_text=str(inc.get("src_text") or ""),
+                            dst_text=str(inc.get("dst_text") or ""),
+                        )
+                    if speaker_differs:
+                        cur["speaker"] = str(inc.get("speaker") or "")
+                        ch = cur.setdefault("hashes", {})
+                        ch["voice"] = ""
+                        ch["viseme"] = ""
+                        for sc in proj._owning_scenes(cur):
+                            sc.setdefault("hashes", {})["render_part"] = ""
+                        proj.artifacts.setdefault("hashes", {})["final_mp4"] = ""
+                    cur["start"] = float(inc.get("start", cur.get("start", 0.0)))
+                    cur["end"] = float(inc.get("end", cur.get("end", 0.0)))
+                    updated_segments.append(sid)
+
+                # Kiểm tra segment bị xóa ở nguồn (chỉ xóa nếu từng do nguồn tạo và chưa bị sửa tay)
+                kept_segments: list[dict[str, Any]] = []
+                removed_ids: set[str] = set()
+                for cur in proj.segments:
+                    sid = str(cur["id"])
+                    if sid not in incoming_ids and sid in prev_segs:
+                        if _is_manual_edited(sid, cur):
+                            conflicts.append({
+                                "segment_id": sid,
+                                "reason": "manual_edit_deleted_in_source",
+                                "current_speaker": str(cur.get("speaker") or ""),
+                                "incoming_speaker": "",
+                                "current_src_text": str(cur.get("src_text") or ""),
+                                "incoming_src_text": "",
+                                "current_dst_text": str(cur.get("dst_text") or ""),
+                                "incoming_dst_text": "",
+                            })
+                            kept_segments.append(cur)
+                        else:
+                            removed_ids.add(sid)
+                            updated_segments.append(sid)
+                            for sc in proj._owning_scenes(cur):
+                                sc.setdefault("hashes", {})["render_part"] = ""
+                            proj.artifacts.setdefault("hashes", {})["final_mp4"] = ""
+                    else:
+                        kept_segments.append(cur)
+                if removed_ids:
+                    proj.segments = kept_segments
+                    for sc in proj.scenes:
+                        sc["segment_ids"] = [x for x in (sc.get("segment_ids") or []) if x not in removed_ids]
+
+                new_ver = (prev_ver + 1) if script_changed else max(1, prev_ver)
+                proj.metadata["source_script"] = {
+                    "slug": slug,
+                    "hash": source_script_hash,
+                    "version": new_ver,
+                    "imported_at": _now_iso(),
+                    "segments": _snapshot_segs(parsed_segs),
+                    "conflicts": conflicts,
+                }
 
         proj.save(snapshot_history=True)
 
@@ -362,6 +515,11 @@ def import_vault_to_project(
         "imported_glossary": imported_glossary,
         "imported_segments": imported_segments,
         "script_file": script_file,
+        "source_script_hash": source_script_hash,
+        "script_changed": script_changed,
+        "updated_segments": updated_segments,
+        "conflicts": conflicts,
+        "has_conflicts": bool(conflicts),
     }
 
 

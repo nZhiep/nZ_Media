@@ -178,18 +178,16 @@ class TestProductionPipeline(unittest.TestCase):
                 rec_json = json.loads(receipt.read_text(encoding="utf-8"))
                 self.assertTrue(rec_json["dry_run"])
 
-            # Xác minh ghi ngược nZ SQL 2
-            for slug in ("tap_01", "tap_02"):
-                fm, _ = sql2_bridge._parse_md_record(vault / "du-lieu" / "viec" / f"{slug}.md")
-                self.assertEqual(fm.get("trang_thai"), "xong")
+            # Xác minh dry-run KHÔNG làm đổi trạng thái kho nguồn nZ SQL 2 (giữ nguyên cần làm / đang làm)
+            fm_ep1, _ = sql2_bridge._parse_md_record(vault / "du-lieu" / "viec" / "tap_01.md")
+            fm_ep2, _ = sql2_bridge._parse_md_record(vault / "du-lieu" / "viec" / "tap_02.md")
+            self.assertEqual(fm_ep1.get("trang_thai"), "cần làm")
+            self.assertEqual(fm_ep2.get("trang_thai"), "đang làm")
             fm_old, _ = sql2_bridge._parse_md_record(vault / "du-lieu" / "viec" / "tap_da_xong.md")
             self.assertEqual(fm_old.get("trang_thai"), "xong")
-
-            sync_log = vault / "du-lieu" / "nhat_ky" / "nzm_sync.jsonl"
-            self.assertTrue(sync_log.is_file())
-            lines = [json.loads(ln) for ln in sync_log.read_text(encoding="utf-8").splitlines() if ln.strip()]
-            self.assertEqual(len(lines), 2)
-            self.assertEqual({ln["viec"] for ln in lines}, {"@viec/tap_01", "@viec/tap_02"})
+            for ep_res in res["results"]:
+                self.assertTrue(ep_res["vault_sync"].get("skipped"))
+                self.assertFalse((Path(ep_res["project_dir"]) / "renders" / "final.mp4").exists())
 
     def test_crash_recovery_resumes_only_interrupted_steps_and_cleans_part(self) -> None:
         with tempfile.TemporaryDirectory(prefix="nzm_e2e_resume_") as td:
@@ -309,6 +307,9 @@ class TestProductionPipeline(unittest.TestCase):
             nzm_available=True,
             input_digest="deadbeef",
         )
+        check_gpu = next(s for s in steps_gpu if s["step_key"] == "check")
+        self.assertEqual(check_gpu["handler_kind"], "nzm_check")
+        self.assertEqual(check_gpu["max_retries"], 0)
         render_gpu = next(s for s in steps_gpu if s["step_key"] == "render")
         self.assertEqual(render_gpu["handler_kind"], "nzm_cmd")
         self.assertEqual(render_gpu["resource_class"], "gpu_heavy")

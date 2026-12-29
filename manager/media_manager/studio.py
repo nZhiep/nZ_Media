@@ -463,6 +463,11 @@ def edit_segment(
             proj.save(snapshot_history=True)
 
         seg = proj._find_segment(segment_id)
+        edited_fields: set[str] = set()
+        if src_text is not None and src_text != seg.get("src_text", ""):
+            edited_fields.add("src_text")
+        if dst_text is not None and dst_text != seg.get("dst_text", ""):
+            edited_fields.add("dst_text")
         if src_text is not None or dst_text is not None:
             proj.update_segment_text(segment_id, src_text=src_text, dst_text=dst_text)
 
@@ -470,16 +475,32 @@ def edit_segment(
         if speaker is not None and str(speaker) != seg.get("speaker", ""):
             seg["speaker"] = str(speaker).strip()
             changed_meta = True
+            edited_fields.add("speaker")
         if start is not None:
             sv = max(0.0, float(start))
             if sv != float(seg.get("start", 0.0)):
                 seg["start"] = round(sv, 3)
                 changed_meta = True
+                edited_fields.add("start")
         if end is not None:
             ev = max(float(seg.get("start", 0.0)) + 0.1, float(end))
             if ev != float(seg.get("end", 0.0)):
                 seg["end"] = round(ev, 3)
                 changed_meta = True
+                edited_fields.add("end")
+
+        if edited_fields:
+            manual_edits = proj.metadata.setdefault("manual_edits", {})
+            prev_entry = manual_edits.get(str(segment_id)) if isinstance(manual_edits.get(str(segment_id)), dict) else {}
+            prev_fields = set(prev_entry.get("fields") or [])
+            manual_edits[str(segment_id)] = {
+                "edited_in": "studio",
+                "edited_at": project_sdk._now_iso(),
+                "fields": sorted(prev_fields | edited_fields),
+                "src_text": str(seg.get("src_text") or ""),
+                "dst_text": str(seg.get("dst_text") or ""),
+                "speaker": str(seg.get("speaker") or ""),
+            }
 
         if changed_meta:
             h = seg.setdefault("hashes", {})

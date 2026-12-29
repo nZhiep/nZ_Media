@@ -171,6 +171,7 @@ Kho theo dõi công việc đồng bộ: `kho_nZ_SQL/du-lieu/muc_tieu/chang-5..7
 - [ ] Nghiệm thu thao tác UI Studio thực tế trên trình duyệt/desktop app với dự án nhiều cảnh.
 #### `GA` · `NZM 1.0` — Dây chuyền sản xuất tự động hoàn chỉnh
 - [x] Xây CLI dây chuyền tự động `tools/run_production_pipeline.py`, tài liệu [OPERATIONS_GUIDE.md](OPERATIONS_GUIDE.md) (gắn `/api/docs/ops_guide`) và kiểm thử E2E self-test.
+- [x] Khắc phục toàn bộ phát hiện Codex V5 (`NZM_REVIEW_ANTIGRAVITY_V5.md` — `test_v5_review_fixes.py`): handler `nzm_check` chạy live từ thư mục trống & dừng trước render khi lỗi, `dry_run` tách biên nhận & không đổi kho nguồn, hủy liên phiên/liên tiến trình với `cancel_requested` & fencing chủ sở hữu, đồng bộ lại kịch bản bảo toàn sửa tay ở Studio + kiểm tra SRT, xác minh luồng video/audio qua `--audio-mode auto|voiced|silent`, cùng sửa triệt để `WinError 10053` và tranh chấp khóa `.project.lock`.
 - [ ] Chạy thử nghiệm thực tế một mùa/lô tập phim qua đêm trên RTX 5060 từ kịch bản `nZ SQL 2` → QA → MP4 thành phẩm, đạt tiêu chuẩn ổn định của `0.2`, và kiểm chứng cài đặt trên máy Windows trắng.
 
 ---

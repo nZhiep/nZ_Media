@@ -540,9 +540,9 @@ worker_id = sys.argv[3]
 iters = int(sys.argv[4])
 
 for i in range(iters):
-    p = NzmProject.open(proj_dir)
-    with p.lock(timeout_s=15.0):
-        # Đọc lại bên trong khóa để tránh mất cập nhật
+    p_lock = NzmProject(proj_dir)
+    with p_lock.lock(timeout_s=15.0):
+        # Đọc lại bên trong khóa để tránh đọc trùng lúc tiến trình khác đang ghi project.json
         p = NzmProject.open(proj_dir)
         seg_id = f"{worker_id}_seg_{i}"
         p.segments.append({
@@ -581,6 +581,13 @@ for i in range(iters):
             p.wait()
             rcs.append(-1)
             errors.append(f"app_{idx} timeout (deadlock nghi vấn)")
+        finally:
+            for stream in (p.stdout, p.stderr):
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except Exception:
+                        pass
 
     reloaded = NzmProject.open(proj_dir)
     expected_count = 3 * iters_per_worker

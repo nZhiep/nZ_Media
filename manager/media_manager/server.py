@@ -139,7 +139,23 @@ class MediaHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _drain_body(self) -> None:
+        """Đọc bỏ payload còn lại trên socket để tránh WinError 10053 khi trả 403/404."""
+        if getattr(self, "_body_drained", False):
+            return
+        self._body_drained = True
+        try:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError:
+            length = 0
+        if length > 0:
+            try:
+                self.rfile.read(min(length, 2 * 1024 * 1024))
+            except OSError:
+                pass
+
     def _read_body(self) -> dict[str, Any]:
+        self._body_drained = True
         length = int(self.headers.get("Content-Length", "0") or 0)
         if length <= 0:
             return {}
@@ -153,6 +169,9 @@ class MediaHandler(BaseHTTPRequestHandler):
     def _check_auth(self) -> bool:
         if self.headers.get("X-NZ-Token", "") == self.server.token:
             return True
+        if getattr(self, "command", "") in ("POST", "PUT", "PATCH"):
+            self._drain_body()
+            self.close_connection = True
         self._send_json({"error": "Token xác thực không hợp lệ."}, status=403)
         return False
 
@@ -301,9 +320,12 @@ class MediaHandler(BaseHTTPRequestHandler):
             self._send_json({"error": str(exc)}, status=500)
 
     def do_POST(self) -> None:
+        self._body_drained = False
         parsed = urllib.parse.urlparse(self.path)
         p = parsed.path
         if not p.startswith("/api/"):
+            self._drain_body()
+            self.close_connection = True
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         if not self._check_auth():

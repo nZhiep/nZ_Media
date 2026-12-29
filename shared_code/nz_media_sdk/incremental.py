@@ -24,6 +24,7 @@ from .project import NzmProject, _atomic_write_json
 _INVALID_NAME_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
 _IMAGE_EXTS = {".png", ".jpg", ".jpeg"}
 _VIDEO_EXTS = {".mp4", ".m4v", ".mov"}
+_AUDIO_EXTS = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg"}
 _VALID_STD_FPS = (23.976, 29.97, 59.94)
 _VALID_TRANSITIONS = (
     "fade",
@@ -535,7 +536,177 @@ def build_full_timeline(
             "karaoke": False,
         }
 
+    vocals_raw = str(project.artifacts.get("vocals_wav") or "").strip()
+    if vocals_raw:
+        vp = Path(vocals_raw)
+        resolved_audio = vp if vp.is_absolute() else (project.project_dir / vp)
+        if resolved_audio.is_file() and resolved_audio.suffix.lower() in _AUDIO_EXTS:
+            timeline["audio"] = {
+                "voice": _relative_posix(timeline_dir, resolved_audio),
+            }
+
     return timeline
+
+
+def write_final_srt(project: NzmProject) -> Path | None:
+    """Ghi nguyên tử `subtitles/final.srt` từ toàn bộ `project.segments` theo mốc thời gian toàn cục."""
+    ordered = sorted(
+        project.segments,
+        key=lambda s: (float(s.get("start", 0.0)), float(s.get("end", 0.0)), str(s["id"])),
+    )
+    entries: list[tuple[float, float, str]] = []
+    for seg in ordered:
+        text = str(seg.get("dst_text") or seg.get("src_text") or "").strip()
+        if not text:
+            continue
+        start_s = max(0.0, float(seg.get("start", 0.0)))
+        end_s = max(start_s + 0.05, float(seg.get("end", start_s)))
+        entries.append((round(start_s, 3), round(end_s, 3), text))
+
+    final_srt = project.project_dir / "subtitles" / "final.srt"
+    if not entries:
+        try:
+            final_srt.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return None
+    _atomic_write_text(final_srt, _render_srt(entries))
+    return final_srt
+
+
+def verify_subtitles_sync(project: NzmProject) -> dict[str, Any]:
+    """Kiểm tra `part_*.srt`, `final.srt` và đồ thị bẩn hiện tại có khớp nhau trước khi xuất hay không."""
+    mismatches: list[dict[str, str]] = []
+    for scene in project.scenes:
+        sc_id = str(scene["id"])
+        safe_id = _safe_filename(sc_id)
+        segs = _scene_segments(project, scene)
+        scene_start, duration = _compute_scene_window(scene, segs)
+        entries = _build_scene_caption_entries(segs, scene_start, duration)
+        if entries:
+            expected = _render_srt(entries)
+            srt_path = project.project_dir / "subtitles" / f"part_{safe_id}.srt"
+            if not srt_path.is_file():
+                mismatches.append({"file": str(srt_path), "reason": "missing_part_srt"})
+            else:
+                actual = srt_path.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+                if actual != expected:
+                    mismatches.append({"file": str(srt_path), "reason": "part_srt_out_of_sync"})
+
+    ordered = sorted(
+        project.segments,
+        key=lambda s: (float(s.get("start", 0.0)), float(s.get("end", 0.0)), str(s["id"])),
+    )
+    global_entries: list[tuple[float, float, str]] = []
+    for seg in ordered:
+        text = str(seg.get("dst_text") or seg.get("src_text") or "").strip()
+        if not text:
+            continue
+        start_s = max(0.0, float(seg.get("start", 0.0)))
+        end_s = max(start_s + 0.05, float(seg.get("end", start_s)))
+        global_entries.append((round(start_s, 3), round(end_s, 3), text))
+
+    if global_entries:
+        final_srt = project.project_dir / "subtitles" / "final.srt"
+        expected_final = _render_srt(global_entries)
+        if not final_srt.is_file():
+            mismatches.append({"file": str(final_srt), "reason": "missing_final_srt"})
+        else:
+            actual_final = final_srt.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+            if actual_final != expected_final:
+                mismatches.append({"file": str(final_srt), "reason": "final_srt_out_of_sync"})
+
+    return {
+        "ok": len(mismatches) == 0,
+        "mismatches": mismatches,
+        "dirty": project.dirty_report(),
+        "rebuild_plan": plan_incremental_rebuild(project),
+    }
+
+
+def mix_segment_voices_to_wav(
+    project: NzmProject,
+    out_wav: str | Path | None = None,
+    *,
+    sample_rate: int = 24000,
+) -> Path | None:
+    """Ghép các file `.wav` của từng segment theo mốc `start` thành một track mono PCM16 bằng stdlib."""
+    import wave
+
+    clips: list[tuple[float, list[int], int]] = []
+    max_end_s = 0.0
+    for seg in project.segments:
+        vf = str(seg.get("voice_file") or "").strip()
+        if not vf:
+            continue
+        vp = Path(vf)
+        resolved = vp if vp.is_absolute() else (project.project_dir / vp)
+        if not resolved.is_file() or resolved.suffix.lower() != ".wav":
+            continue
+        with wave.open(str(resolved), "rb") as wf:
+            ch = wf.getnchannels()
+            sw = wf.getsampwidth()
+            sr = wf.getframerate()
+            n_frames = wf.getnframes()
+            raw = wf.readframes(n_frames)
+        if sw != 2 or n_frames <= 0 or sr <= 0:
+            continue
+        samples_raw = struct.unpack(f"<{n_frames * ch}h", raw)
+        if ch == 1:
+            mono = list(samples_raw)
+        else:
+            mono = [
+                int(sum(samples_raw[i : i + ch]) / ch)
+                for i in range(0, len(samples_raw), ch)
+            ]
+        if sr != sample_rate and mono:
+            target_len = max(1, int(round(len(mono) * (sample_rate / float(sr)))))
+            resampled: list[int] = []
+            for j in range(target_len):
+                src_idx = min(len(mono) - 1, int(j * sr / sample_rate))
+                resampled.append(mono[src_idx])
+            mono = resampled
+        start_s = max(0.0, float(seg.get("start", 0.0)))
+        dur_s = len(mono) / float(sample_rate)
+        max_end_s = max(max_end_s, start_s + dur_s, float(seg.get("end", 0.0)))
+        clips.append((start_s, mono, len(mono)))
+
+    if not clips:
+        return None
+
+    total_frames = max(int(round(max_end_s * sample_rate)) + int(0.1 * sample_rate), 1)
+    mix_buf = [0] * total_frames
+    for start_s, mono, length in clips:
+        offset = max(0, int(round(start_s * sample_rate)))
+        if offset + length > len(mix_buf):
+            mix_buf.extend([0] * (offset + length - len(mix_buf)))
+        for i, val in enumerate(mono):
+            s = mix_buf[offset + i] + val
+            if s > 32767:
+                s = 32767
+            elif s < -32768:
+                s = -32768
+            mix_buf[offset + i] = s
+
+    target = Path(out_wav) if out_wav is not None else (project.project_dir / "assets" / "audio" / "vocals_mix.wav")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
+    with wave.open(str(tmp), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(struct.pack(f"<{len(mix_buf)}h", *mix_buf))
+    os.replace(tmp, target)
+
+    with project.lock():
+        try:
+            rel = target.resolve().relative_to(project.project_dir.resolve()).as_posix()
+        except ValueError:
+            rel = str(target)
+        project.artifacts["vocals_wav"] = rel
+        project.mark_step_clean("audio_mix")
+        project.save()
+    return target
 
 
 def write_part_timelines(
